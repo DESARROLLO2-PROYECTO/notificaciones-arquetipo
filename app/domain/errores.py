@@ -44,6 +44,16 @@ class TipoNotificacionInvalido(ErrorDominio):
     """409"""
 
 
+class TipoDestinatarioInvalido(ErrorDominio):
+    """Un tipo solicitado para el destinatario no existe en el catálogo."""
+
+
+class DestinatarioDuplicado(ErrorDominio):
+    def __init__(self, destinatario_id: int) -> None:
+        super().__init__("El destinatario ya está registrado")
+        self.destinatario_id = destinatario_id
+
+
 class ClaveAlertaFaltante(ErrorDominio):
     """400"""
 

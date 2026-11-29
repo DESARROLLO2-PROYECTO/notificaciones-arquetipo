@@ -6,12 +6,14 @@ from types import TracebackType
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain import puertos
 from app.domain.errores import (
     ClaveDuplicada,
+    DestinatarioDuplicado,
     ErrorConcurrenciaAlerta,
     NoEncontrado,
     NombreDuplicado,
@@ -140,6 +142,46 @@ class TipoNotificacionRepo:
     def obtener_por_codigo(self, codigo: str) -> puertos.TipoNotificacion | None:
         r = self._s.get(m.TipoNotificacion, codigo)
         return None if r is None else _tipo_notificacion_a_dominio(r)
+
+
+class DestinatarioRepo:
+    def __init__(self, session: Session) -> None:
+        self._s = session
+
+    def buscar_activo_por_correo(self, correo: str) -> int | None:
+        tabla = m.Destinatario
+        return self._s.scalar(
+            select(tabla.id).where(tabla.activo, func.lower(tabla.email) == func.lower(correo))
+        )
+
+    def crear(self, destinatario: puertos.NuevoDestinatario) -> int:
+        tabla = m.Destinatario
+        insercion = (
+            insert(tabla)
+            .values(
+                equipo_id=destinatario.equipo_id,
+                nombre=destinatario.nombre,
+                email=destinatario.correo,
+                activo=True,
+                creado_at=destinatario.creado_at,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[func.lower(tabla.email)], index_where=tabla.activo.expression
+            )
+            .returning(tabla.id)
+        )
+        while (destinatario_id := self._s.scalar(insercion)) is None:
+            # La siguiente sentencia ve el alta concurrente que ganó el índice único.
+            existente = self.buscar_activo_por_correo(destinatario.correo)
+            if existente is not None:
+                raise DestinatarioDuplicado(existente)
+            # Si dejó de estar activo entre ambas sentencias, el correo vuelve a estar libre.
+
+        self._s.add_all(
+            m.DestinatarioTipo(destinatario_id=destinatario_id, tipo_codigo=codigo)
+            for codigo in destinatario.tipos
+        )
+        return destinatario_id
 
 
 def _notificacion_a_dominio(r: m.Notificacion) -> puertos.Notificacion:
