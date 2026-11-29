@@ -1,7 +1,7 @@
 """El esquema real coincide con el ER del DAS (docs: 04 Modelo entidad-relación).
 
-Cubre las tablas ya implementadas. Las de destinatarios, envíos de correo y callbacks se
-agregan a este archivo cuando llegue su historia (HU-NOT-13, HU-NOT-04 y HU-NOT-16).
+Cubre las tablas ya implementadas. Las de envíos de correo y callbacks se
+agregan a este archivo cuando llegue su historia (HU-NOT-04 y HU-NOT-16).
 """
 
 import pytest
@@ -32,6 +32,18 @@ ER: dict[str, dict[str, tuple[str, bool]]] = {
         "campo_clave": ("VARCHAR", False),
         "ttl_alerta_min": ("INTEGER", True),
         "activo": ("BOOLEAN", True),
+    },
+    "destinatarios": {
+        "id": ("INTEGER", True),
+        "equipo_id": ("INTEGER", True),
+        "nombre": ("VARCHAR", True),
+        "email": ("VARCHAR", True),
+        "activo": ("BOOLEAN", True),
+        "creado_at": ("TIMESTAMP", True),
+    },
+    "destinatario_tipos": {
+        "destinatario_id": ("INTEGER", True),
+        "tipo_codigo": ("VARCHAR", True),
     },
     "notificaciones": {
         "id": ("UUID", True),
