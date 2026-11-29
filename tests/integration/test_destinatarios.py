@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.aplicacion import construir_app
 from app.domain.api_key_service import ApiKeyService
+from app.infrastructure.db import get_engine
 from app.infrastructure.models import Destinatario, DestinatarioTipo, Equipo
 from app.infrastructure.repositories import ApiKeyRepo
 
@@ -180,11 +181,12 @@ def test_falla_al_guardar_tipos_revierte_destinatario_y_responde_500(enviar, pos
         if "INSERT INTO destinatario_tipos" in statement:
             raise RuntimeError("falla de escritura simulada")
 
-    event.listen(postgres, "before_cursor_execute", fallar_en_asociaciones)
+    engine = get_engine()
+    event.listen(engine, "before_cursor_execute", fallar_en_asociaciones)
     try:
         respuesta = enviar(CUERPO)
     finally:
-        event.remove(postgres, "before_cursor_execute", fallar_en_asociaciones)
+        event.remove(engine, "before_cursor_execute", fallar_en_asociaciones)
 
     assert respuesta.status_code == 500
     assert respuesta.json() == {
