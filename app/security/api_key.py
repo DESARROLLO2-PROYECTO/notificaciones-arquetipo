@@ -14,6 +14,16 @@ log = logging.getLogger(__name__)
 _header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
+def registrar_rechazo_403(request: Request, motivo: str, rol: str) -> None:
+    log.warning(
+        "RECHAZADA 403 endpoint=%s %s motivo=%s rol=%s",
+        request.method,
+        request.scope["route"].path,
+        motivo,
+        rol,
+    )
+
+
 def exigir_api_key(
     request: Request,
     servicio: AutenticacionDep,

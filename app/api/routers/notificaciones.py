@@ -1,4 +1,3 @@
-import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -14,21 +13,9 @@ from app.api.schemas import (
 )
 from app.domain.autenticacion_service import Identidad
 from app.domain.errores import NoAutorizado
-from app.security.api_key import exigir_api_key
-
-log = logging.getLogger(__name__)
+from app.security.api_key import exigir_api_key, registrar_rechazo_403
 
 router = APIRouter(prefix="/notificaciones")
-
-
-def _log_403(request: Request, motivo: str, rol: str | None) -> None:
-    log.warning(
-        "RECHAZADA 403 endpoint=%s %s motivo=%s rol=%s",
-        request.method,
-        request.scope["route"].path,
-        motivo,
-        rol,
-    )
 
 
 @router.post(
@@ -108,7 +95,7 @@ def crear_notificacion(
             equipo_emisor_id=identidad.equipo_id,
         )
     except NoAutorizado as error:
-        _log_403(request, error.motivo, identidad.rol)
+        registrar_rechazo_403(request, error.motivo, identidad.rol)
         raise
 
     if resultado.resultado_log == "SIN_ALERTA_ACTIVA":
@@ -169,7 +156,7 @@ def ejecutar_ciclo(
     servicio: ServicioNotificacionesDep,
 ) -> CicloResponse:
     if identidad.rol != "notificaciones":
-        _log_403(request, "endpoint de administración", identidad.rol)
+        registrar_rechazo_403(request, "endpoint de administración", identidad.rol)
         raise NoAutorizado("endpoint de administración")
     resumen, errores = servicio.ejecutar_ciclo()
     return CicloResponse(

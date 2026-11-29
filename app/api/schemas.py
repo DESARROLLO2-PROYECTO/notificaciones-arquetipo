@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from email_validator import validate_email
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -175,6 +176,60 @@ CrearNotificacionBody = Annotated[
     | Annotated[CondicionUrgenteRequest, Tag("condicion")],
     Discriminator(_tipo_cuerpo),
 ]
+
+
+MENSAJE_VALIDACION_DESTINATARIO = (
+    "Los datos enviados no cumplen las reglas establecidas. "
+    "Debe contener: correo, nombre y al menos un tipo de notificación"
+)
+
+
+class RegistrarDestinatarioRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "correo": "inventario@example.com",
+                    "nombre": "Operaciones de Inventario",
+                    "tipos": ["STOCK_BAJO_INSUMO", "STOCK_BAJO_PRODUCTO"],
+                },
+                {
+                    "correo": "fabricacion@example.com",
+                    "nombre": "Operaciones de Fabricación",
+                    "tipos": ["CONDICION_URGENTE"],
+                },
+            ]
+        },
+    )
+
+    correo: str = Field(
+        max_length=254, description="Dirección de correo", json_schema_extra={"format": "email"}
+    )
+    nombre: str = Field(
+        min_length=1, max_length=120, pattern=r"^[^\x00]+$", description="Nombre del destinatario"
+    )
+    tipos: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
+        min_length=1, description="Códigos de tipos del catálogo que recibirá por correo"
+    )
+
+    @field_validator("correo")
+    @classmethod
+    def validar_correo(cls, valor: str) -> str:
+        return validate_email(valor, check_deliverability=False).normalized
+
+    @field_validator("nombre")
+    @classmethod
+    def validar_nombre(cls, valor: str) -> str:
+        limpio = valor.strip()
+        if not limpio:
+            raise ValueError("El nombre no puede contener solo espacios")
+        return limpio
+
+
+class DestinatarioIdResponse(BaseModel):
+    id: int
+    mensaje: str
 
 
 class NotificacionCreadaResponse(BaseModel):

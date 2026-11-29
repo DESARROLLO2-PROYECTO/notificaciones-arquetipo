@@ -12,14 +12,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api import contrato
-from app.api.routers import equipos, health, notificaciones
+from app.api.routers import destinatarios, equipos, health, notificaciones
+from app.api.schemas import MENSAJE_VALIDACION_DESTINATARIO
 from app.api.webhooks import registrar_webhooks
 from app.domain.errores import (
+    DestinatarioDuplicado,
     ErrorDominio,
     NoAutenticado,
     NoAutorizado,
     NoEncontrado,
     NombreDuplicado,
+    TipoDestinatarioInvalido,
     TipoNotificacionInvalido,
 )
 from app.infrastructure.broker import cerrar_publicador, precalentar_publicador
@@ -39,6 +42,16 @@ _ESTADOS: dict[type[ErrorDominio], int] = {
 def _error_dominio(_: Request, e: Exception) -> JSONResponse:
     assert isinstance(e, ErrorDominio)
     status_code = _ESTADOS.get(type(e), 500)
+    if isinstance(e, DestinatarioDuplicado):
+        return JSONResponse({"id": e.destinatario_id, "mensaje": e.mensaje}, status_code=409)
+    if isinstance(e, TipoDestinatarioInvalido):
+        return JSONResponse(
+            {
+                "mensaje": MENSAJE_VALIDACION_DESTINATARIO,
+                "errores": [{"campo": "tipos", "error": e.mensaje}],
+            },
+            status_code=422,
+        )
     if isinstance(e, TipoNotificacionInvalido):
         return JSONResponse(
             {
@@ -55,16 +68,17 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
     errores = e.errors()
     en_cuerpo = any(x["loc"][0] == "body" for x in errores)
     cuerpo = e.body if isinstance(e.body, dict) else {}
-    if cuerpo.get("tipo") == "CONDICION_URGENTE":
+    ruta = request.scope.get("route")
+    ruta_path = getattr(ruta, "path", request.url.path)
+    if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
+        mensaje = MENSAJE_VALIDACION_DESTINATARIO
+    elif cuerpo.get("tipo") == "CONDICION_URGENTE":
         mensaje = "Información de la condición urgente incompleta o inválida"
     elif en_cuerpo:
         mensaje = "Los datos enviados no cumplen las reglas establecidas"
     else:
         mensaje = "Solicitud inválida: verifique los parámetros enviados"
     campos = [{"campo": str(x["loc"][-1]), "error": x["msg"]} for x in errores]
-    ruta = request.scope.get("route")
-    ruta_path = getattr(ruta, "path", request.url.path)
-
     if request.method == "POST" and ruta_path == "/notificaciones":
         # %r: tipo y clave llegan sin validar; así no se pueden inyectar líneas en el log
         log.warning(
@@ -90,11 +104,13 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
 def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
     log.error("Error no controlado en %r", request.url.path, exc_info=e)
     ruta = request.scope.get("route")
-    mensaje = (
-        "No fue posible registrar la notificación, intente de nuevo"
-        if ruta and getattr(ruta, "path", None) == "/notificaciones"
-        else "Error interno, intente de nuevo"
-    )
+    ruta_path = getattr(ruta, "path", None)
+    if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
+        mensaje = destinatarios.MENSAJE_ERROR_REGISTRO
+    elif ruta_path == "/notificaciones":
+        mensaje = "No fue posible registrar la notificación, intente de nuevo"
+    else:
+        mensaje = "Error interno, intente de nuevo"
     return JSONResponse({"mensaje": mensaje}, status_code=500)
 
 
@@ -132,4 +148,5 @@ def construir_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(equipos.router)
     app.include_router(notificaciones.router)
+    app.include_router(destinatarios.router)
     return app
