@@ -54,6 +54,25 @@ class DestinatarioDuplicado(ErrorDominio):
         self.destinatario_id = destinatario_id
 
 
+class UrlCallbackInvalida(ErrorDominio):
+    """422: la URL del callback no es una dirección https pública."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__("La URL del callback no es válida: debe ser una dirección https pública")
+        self.motivo = motivo
+
+
+class RolCallbackInvalido(ErrorDominio):
+    """422: la administración debe indicar el rol, inventario o fabricacion, del callback."""
+
+
+class CallbackNoRegistrado(NoEncontrado):
+    """404"""
+
+    def __init__(self) -> None:
+        super().__init__("El equipo no tiene un callback registrado")
+
+
 class ClaveAlertaFaltante(ErrorDominio):
     """400"""
 

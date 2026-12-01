@@ -43,6 +43,10 @@ class EquipoRepo:
         r = self._s.get(m.Equipo, id)
         return None if r is None else _a_dominio(r)
 
+    def obtener_por_nombre(self, nombre: str) -> puertos.Equipo | None:
+        r = self._s.scalar(select(m.Equipo).where(m.Equipo.nombre == nombre))
+        return None if r is None else _a_dominio(r)
+
 
 class ApiKeyRepo:
     def __init__(self, session: Session) -> None:
@@ -182,6 +186,72 @@ class DestinatarioRepo:
             for codigo in destinatario.tipos
         )
         return destinatario_id
+
+
+def _callback_a_dominio(r: m.Callback) -> puertos.Callback:
+    return puertos.Callback(
+        id=r.id,
+        equipo_id=r.equipo_id,
+        url=r.url,
+        secreto=r.secreto,
+        activo=r.activo,
+        actualizado_at=r.actualizado_at,
+    )
+
+
+class CallbackRepo:
+    def __init__(self, session: Session) -> None:
+        self._s = session
+
+    def obtener_por_equipo(self, equipo_id: int, bloquear: bool = False) -> puertos.Callback | None:
+        consulta = select(m.Callback).where(m.Callback.equipo_id == equipo_id)
+        if bloquear:
+            consulta = consulta.with_for_update()
+        r = self._s.scalar(consulta)
+        return None if r is None else _callback_a_dominio(r)
+
+    def crear(
+        self, equipo_id: int, url: str, secreto: str, ahora: datetime
+    ) -> puertos.Callback | None:
+        tabla = m.Callback
+        id = self._s.scalar(
+            insert(tabla)
+            .values(
+                equipo_id=equipo_id, url=url, secreto=secreto, activo=True, actualizado_at=ahora
+            )
+            .on_conflict_do_nothing(index_elements=[tabla.equipo_id])
+            .returning(tabla.id)
+        )
+        if id is None:
+            return None
+        return puertos.Callback(
+            id=id, equipo_id=equipo_id, url=url, secreto=secreto, activo=True, actualizado_at=ahora
+        )
+
+    def actualizar(
+        self,
+        equipo_id: int,
+        ahora: datetime,
+        *,
+        url: str | None = None,
+        secreto: str | None = None,
+        activo: bool | None = None,
+    ) -> puertos.Callback:
+        r = self._s.scalars(
+            select(m.Callback)
+            .where(m.Callback.equipo_id == equipo_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one()
+        if url is not None:
+            r.url = url
+        if secreto is not None:
+            r.secreto = secreto
+        if activo is not None:
+            r.activo = activo
+        r.actualizado_at = ahora
+        self._s.flush()
+        return _callback_a_dominio(r)
 
 
 def _notificacion_a_dominio(r: m.Notificacion) -> puertos.Notificacion:
