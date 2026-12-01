@@ -7,9 +7,19 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.domain.autenticacion_service import AutenticacionService
+from app.domain.destinatario_service import ServicioDestinatarios
 from app.domain.equipo_service import EquipoService
-from app.infrastructure.db import transaccion
-from app.infrastructure.repositories import ApiKeyRepo, EquipoRepo
+from app.domain.notificacion_service import ServicioNotificaciones
+from app.domain.puertos import MensajeNotificacion
+from app.infrastructure.broker import obtener_publicador
+from app.infrastructure.db import get_engine, transaccion
+from app.infrastructure.repositories import (
+    ApiKeyRepo,
+    DestinatarioRepo,
+    EquipoRepo,
+    SqlAlchemyUnitOfWork,
+    TipoNotificacionRepo,
+)
 
 
 def get_session() -> Iterator[Session]:
@@ -33,3 +43,26 @@ def get_autenticacion(session: SessionDep) -> AutenticacionService:
 
 
 AutenticacionDep = Annotated[AutenticacionService, Depends(get_autenticacion)]
+
+
+def get_destinatarios(session: SessionDep) -> ServicioDestinatarios:
+    return ServicioDestinatarios(DestinatarioRepo(session), TipoNotificacionRepo(session))
+
+
+ServicioDestinatariosDep = Annotated[ServicioDestinatarios, Depends(get_destinatarios)]
+
+
+class _PublicadorPerezoso:
+    """Resuelve el publicador al publicar: sin AMQP_URL la API arranca y queda pendiente."""
+
+    def publicar(self, mensaje: MensajeNotificacion) -> None:
+        obtener_publicador().publicar(mensaje)
+
+
+def get_servicio_notificaciones() -> ServicioNotificaciones:
+    return ServicioNotificaciones(
+        lambda: SqlAlchemyUnitOfWork(lambda: Session(get_engine())), _PublicadorPerezoso()
+    )
+
+
+ServicioNotificacionesDep = Annotated[ServicioNotificaciones, Depends(get_servicio_notificaciones)]

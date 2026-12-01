@@ -54,7 +54,7 @@ def test_cli_generar_rotar_y_desactivar_con_persistencia_real(postgres):
     hash_llave = hashlib.sha256(llave.encode()).hexdigest()
     with Session(postgres) as session:
         repo = ApiKeyRepo(session)
-        assert repo.obtener_rol_y_estado_por_hash(hash_llave) == ("notificaciones", True)
+        assert repo.obtener_por_hash(hash_llave)[1:] == ("notificaciones", True)
         registro = session.get(ApiKey, id)
         assert registro is not None
         assert registro.hash == hash_llave
@@ -74,10 +74,10 @@ def test_cli_generar_rotar_y_desactivar_con_persistencia_real(postgres):
     assert cli("desactivar_api_key", "--id", "999999").returncode == 1
     with Session(postgres) as session:
         repo = ApiKeyRepo(session)
-        assert repo.obtener_rol_y_estado_por_hash(hash_llave) == ("notificaciones", False)
-        assert repo.obtener_rol_y_estado_por_hash("0" * 64) is None
+        assert repo.obtener_por_hash(hash_llave)[1:] == ("notificaciones", False)
+        assert repo.obtener_por_hash("0" * 64) is None
         hash_segunda = hashlib.sha256(segunda.encode()).hexdigest()
-        assert repo.obtener_rol_y_estado_por_hash(hash_segunda) == ("notificaciones", True)
+        assert repo.obtener_por_hash(hash_segunda)[1:] == ("notificaciones", True)
         assert session.get(ApiKey, id).activa is False
     generar()
 
@@ -160,3 +160,18 @@ def test_migracion_reemplaza_prefijos_antiguos_sin_invalidar_llaves(postgres):
         assert registro.hash == hash_llave
         assert registro.activa is True
         assert registro.prefijo == hash_llave[:8]
+
+
+def test_listar_devuelve_las_llaves_sin_su_valor(postgres):
+    with Session(postgres) as session, session.begin():
+        servicio = ApiKeyService(ApiKeyRepo(session))
+        generada = servicio.generar("fabricacion")
+        servicio.desactivar(generada.id)
+
+    with Session(postgres) as session:
+        resumen = {r.id: r for r in ApiKeyService(ApiKeyRepo(session)).listar()}
+
+    nuestra = resumen[generada.id]
+    assert (nuestra.rol, nuestra.activa) == ("fabricacion", False)
+    assert nuestra.prefijo == hashlib.sha256(generada.llave.encode()).hexdigest()[:8]
+    assert generada.llave not in repr(nuestra)
