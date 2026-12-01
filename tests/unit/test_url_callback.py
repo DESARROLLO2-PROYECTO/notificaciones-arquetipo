@@ -150,3 +150,15 @@ def test_rechaza_las_formas_numericas_que_el_sistema_traduce_a_loopback():
     for host in ("2130706433", "0x7f.1"):
         with pytest.raises(UrlCallbackInvalida):
             validar_url_callback(f"https://{host}/hook", Resolutor(["127.0.0.1"]))
+
+
+@pytest.mark.parametrize("devuelto", ["no-es-una-ip", "", "999.1.1.1"])
+def test_rechaza_un_resolutor_que_devuelve_algo_que_no_es_una_direccion(devuelto):
+    with pytest.raises(UrlCallbackInvalida) as error:
+        validar_url_callback("https://raro.example.com/hook", Resolutor([devuelto]))
+
+    assert "pública" in error.value.motivo
+
+
+def test_acepta_una_direccion_ipv6_publica_con_identificador_de_zona():
+    validar_url_callback("https://raro.example.com/hook", Resolutor(["2001:4860:4860::8888%eth0"]))
