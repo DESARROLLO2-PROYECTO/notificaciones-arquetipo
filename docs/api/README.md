@@ -73,7 +73,9 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 | `POST /notificaciones/ciclo` (solo administración) | HU-NOT-02, HU-NOT-03 | Disponible |
 | Webhook de entrega | HU-NOT-17 | Contrato publicado; entrega en el Sprint 3 |
 | `GET /notificaciones/estado`, filtros, detalle y marcar leída | HU-NOT-07 a 10 | Sprints 2 y 3 |
-| Destinatarios y URL del callback | HU-NOT-13 a 16 | Sprints 2 y 3 |
+| `POST /notificaciones/destinatarios` | HU-NOT-13 | Disponible |
+| `PUT`, `GET` y `PATCH /notificaciones/callbacks` (URL de entrega y su secreto) | HU-NOT-16 | Disponible |
+| Consultar y editar destinatarios | HU-NOT-14 y 15 | Sprint 4 |
 
 ## Cómo se versiona
 

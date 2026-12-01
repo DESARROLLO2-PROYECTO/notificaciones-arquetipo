@@ -20,6 +20,8 @@ class EquipoRepository(Protocol):
 
     def obtener(self, id: int) -> Equipo | None: ...
 
+    def obtener_por_nombre(self, nombre: str) -> Equipo | None: ...
+
 
 @dataclass(frozen=True)
 class NuevaApiKey:
@@ -84,6 +86,46 @@ class NuevoDestinatario:
 
 class DestinatarioRepository(Protocol):
     def crear(self, destinatario: NuevoDestinatario) -> int: ...
+
+
+@dataclass(frozen=True)
+class Callback:
+    """URL donde un equipo recibe sus notificaciones; hay uno por equipo."""
+
+    id: int
+    equipo_id: int
+    url: str
+    secreto: str = field(repr=False)  # en claro: HU-NOT-17 lo necesita para firmar cada entrega
+    activo: bool
+    actualizado_at: datetime
+
+
+class CallbackRepository(Protocol):
+    def obtener_por_equipo(self, equipo_id: int, bloquear: bool = False) -> Callback | None:
+        """Con bloquear, la fila queda bloqueada hasta terminar la transacción."""
+        ...
+
+    def crear(self, equipo_id: int, url: str, secreto: str, ahora: datetime) -> Callback | None:
+        """Devuelve None si el equipo ya tenía callback (por ejemplo, una solicitud simultánea)."""
+        ...
+
+    def actualizar(
+        self,
+        equipo_id: int,
+        ahora: datetime,
+        *,
+        url: str | None = None,
+        secreto: str | None = None,
+        activo: bool | None = None,
+    ) -> Callback:
+        """Cambia solo lo indicado y deja `ahora` como fecha de actualización."""
+        ...
+
+
+class ResolutorDns(Protocol):
+    def resolver(self, nombre: str) -> list[str]:
+        """Direcciones IP de un nombre de equipo; lanza OSError si no resuelve."""
+        ...
 
 
 @dataclass(frozen=True)

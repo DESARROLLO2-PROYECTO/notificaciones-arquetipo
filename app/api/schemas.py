@@ -1,6 +1,7 @@
 """Validator / DTO (Pydantic v2). JSON en camelCase."""
 
 import re
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -230,6 +231,65 @@ class RegistrarDestinatarioRequest(BaseModel):
 class DestinatarioIdResponse(BaseModel):
     id: int
     mensaje: str
+
+
+MENSAJE_URL_CALLBACK = "La URL del callback no es válida: debe ser una dirección https pública"
+MENSAJE_ERROR_CALLBACK = "No fue posible procesar el callback, intente de nuevo"
+
+_DESCRIPCION_ROL_CALLBACK = (
+    "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). "
+    "Con cualquier otra llave no se acepta y se usa el rol de la llave."
+)
+
+
+class GuardarCallbackRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {"url": "https://inventario.example.com/notificaciones"},
+                {"url": "https://inventario.example.com/hook", "regenerarSecreto": True},
+            ]
+        },
+    )
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Dirección https pública donde Notificaciones entrega las notificaciones",
+    )
+    regenerar_secreto: StrictBool = Field(
+        default=False, description="Verdadero genera un secreto nuevo e invalida el anterior"
+    )
+    rol: str | None = Field(default=None, max_length=50, description=_DESCRIPCION_ROL_CALLBACK)
+
+
+class CambiarEstadoCallbackRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"activo": False}, {"activo": True}]}
+    )
+    activo: StrictBool = Field(
+        description="Falso deja de entregar sin borrar el callback; verdadero lo reactiva"
+    )
+    rol: str | None = Field(default=None, max_length=50, description=_DESCRIPCION_ROL_CALLBACK)
+
+
+class CallbackGuardadoResponse(_Base):
+    id: int
+    url: str
+    secreto: str | None = Field(
+        default=None,
+        description=(
+            "Secreto para verificar la firma de las entregas. Solo aparece al registrar el "
+            "callback o al regenerarlo: guárdelo, no se vuelve a mostrar"
+        ),
+    )
+    mensaje: str
+
+
+class CallbackResponse(_Base):
+    url: str
+    activo: bool
+    actualizado_at: datetime = Field(description="Última modificación, en UTC ISO 8601")
 
 
 class NotificacionCreadaResponse(BaseModel):

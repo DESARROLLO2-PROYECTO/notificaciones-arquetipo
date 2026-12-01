@@ -88,6 +88,18 @@ class DestinatarioTipo(Base):
     )
 
 
+class Callback(Base):
+    __tablename__ = "callbacks"
+    __table_args__ = (UniqueConstraint("equipo_id", name="uq_callbacks_equipo_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    equipo_id: Mapped[int] = mapped_column(ForeignKey("equipos.id"))
+    url: Mapped[str] = mapped_column(Text)
+    secreto: Mapped[str] = mapped_column(String(128))
+    activo: Mapped[bool]
+    actualizado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Notificacion(Base):
     __tablename__ = "notificaciones"
     __table_args__ = (
