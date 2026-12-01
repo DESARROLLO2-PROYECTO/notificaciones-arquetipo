@@ -159,7 +159,7 @@ def construir_app() -> FastAPI:
         contact=contrato.CONTACTO,
         servers=[
             {"url": "http://localhost:8090", "description": "Desarrollo local (compose)"},
-            {"url": "https://13-59-144-83.sslip.io", "description": "Producción (EC2, HTTPS)"},
+            {"url": "https://3-147-227-180.sslip.io", "description": "Producción (EC2, HTTPS)"},
         ],
         generate_unique_id_function=contrato.id_operacion,
         lifespan=lifespan,
