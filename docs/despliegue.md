@@ -27,7 +27,7 @@ El CD se detiene con un aviso si faltan `AMQP_URL`, `DOMINIO` o `CICLO_INTERVALO
 | `AMQP_URL` | URL `amqps://...` de CloudAMQP (secreto) |
 | `AMQP_TIMEOUT_S` | `10` |
 | `CICLO_INTERVALO_S` | `300` |
-| `DOMINIO` | `13-59-144-83.sslip.io` (nombre que apunta a la IP del servidor) |
+| `DOMINIO` | `3-147-227-180.sslip.io` (nombre que apunta a la IP del servidor) |
 
 ## Antes del primer despliegue con HTTPS
 
@@ -35,15 +35,18 @@ El CD se detiene con un aviso si faltan `AMQP_URL`, `DOMINIO` o `CICLO_INTERVALO
    **443** desde `0.0.0.0/0`. El 80 hace falta para que Let's Encrypt valide el dominio y para
    redirigir a HTTPS. Después del primer despliegue con HTTPS se puede **cerrar el 8090**: la API ya
    solo escucha dentro del servidor.
-2. **IP fija**: el dominio `13-59-144-83.sslip.io` resuelve a esa IP, que hoy es una IP pública
-   normal: si la instancia se detiene y se inicia, cambia. Una *Elastic IP* la deja fija (cambia la
-   IP actual una sola vez: habría que actualizar `DOMINIO` y la URL del contrato).
+2. **IP fija**: la instancia tiene una *Elastic IP* (`3.147.227.180`, etiqueta `notificaciones`,
+   `us-east-2`), así que la IP ya no cambia si se detiene y se inicia. El dominio
+   `3-147-227-180.sslip.io` resuelve a ella. Mientras la instancia esté apagada la Elastic IP se
+   sigue cobrando; si ya no se usa, hay que liberarla. Si algún día cambia, se actualizan
+   `DOMINIO` en el `.env` de la EC2, el secreto `EC2_HOST` de GitHub y la URL del contrato.
 3. Variables nuevas en el `.env` (ya agregadas): `AMQP_URL`, `AMQP_TIMEOUT_S`, `CICLO_INTERVALO_S`
    y `DOMINIO`.
 
-Se probó con un Caddy temporal frente a la API anterior: Let's Encrypt emitió el certificado
-de `13-59-144-83.sslip.io` (validez de 90 días, renovación automática) y
-`https://13-59-144-83.sslip.io/health` responde 200 con el certificado verificado.
+Con la IP anterior (`3-147-227-180.sslip.io`) se probó un Caddy temporal frente a la API anterior:
+Let's Encrypt emitió el certificado (validez de 90 días, renovación automática) y `/health`
+respondió 200 con el certificado verificado. Con la Elastic IP el dominio es nuevo, así que el
+certificado se pide de nuevo en el primer despliegue: verifique que `/health` responda por HTTPS.
 
 ## Después del despliegue
 
@@ -58,7 +61,7 @@ for rol in inventario fabricacion notificaciones; do
   docker compose -f docker-compose.prod.yml exec -T api python -m scripts.crear_api_key --rol $rol
 done
 
-curl https://13-59-144-83.sslip.io/health
+curl https://3-147-227-180.sslip.io/health
 ```
 
 Cada rol admite dos llaves activas, para rotarlas sin cortar el servicio
