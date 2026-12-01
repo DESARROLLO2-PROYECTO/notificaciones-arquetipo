@@ -74,6 +74,19 @@ class TipoNotificacionRepository(Protocol):
 
 
 @dataclass(frozen=True)
+class NuevoDestinatario:
+    equipo_id: int
+    nombre: str
+    correo: str
+    tipos: tuple[str, ...]
+    creado_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+class DestinatarioRepository(Protocol):
+    def crear(self, destinatario: NuevoDestinatario) -> int: ...
+
+
+@dataclass(frozen=True)
 class Notificacion:
     tipo: str
     id: UUID = field(default_factory=uuid4)

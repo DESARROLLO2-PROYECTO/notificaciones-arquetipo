@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -56,6 +57,35 @@ class TipoNotificacion(Base):
     campo_clave: Mapped[str | None] = mapped_column(String(60))  # sin clave: una alerta por tipo
     ttl_alerta_min: Mapped[int] = mapped_column(Integer)
     activo: Mapped[bool] = mapped_column(Boolean)
+
+
+class Destinatario(Base):
+    __tablename__ = "destinatarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    equipo_id: Mapped[int] = mapped_column(ForeignKey("equipos.id"))
+    nombre: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254))
+    activo: Mapped[bool]
+    creado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index(
+            "uq_destinatarios_email_activo",
+            func.lower(email),
+            unique=True,
+            postgresql_where=text("activo"),
+        ),
+    )
+
+
+class DestinatarioTipo(Base):
+    __tablename__ = "destinatario_tipos"
+
+    destinatario_id: Mapped[int] = mapped_column(ForeignKey("destinatarios.id"), primary_key=True)
+    tipo_codigo: Mapped[str] = mapped_column(
+        ForeignKey("tipos_notificacion.codigo"), primary_key=True
+    )
 
 
 class Notificacion(Base):
