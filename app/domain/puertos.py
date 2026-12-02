@@ -214,6 +214,7 @@ class NotificacionRepository(Protocol):
         equipo_destino_id: int | None,
         pagina: int,
         tamano: int,
+        tipo: str | None = None,
     ) -> tuple[list[Notificacion], int]:
         """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
         ...
