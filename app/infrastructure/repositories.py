@@ -342,6 +342,36 @@ class NotificacionRepo:
         ).all()
         return [_notificacion_a_dominio(r) for r in filas]
 
+    def obtener_para_entrega(self, id: UUID) -> puertos.Notificacion | None:
+        r = self._s.scalar(
+            select(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if r is None else _notificacion_a_dominio(r)
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        self._s.execute(
+            update(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .values(entregada_at=ahora, proximo_intento_entrega_at=None, ultimo_error_entrega=None)
+        )
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        return self._s.execute(
+            update(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .values(
+                intentos_entrega=m.Notificacion.intentos_entrega + 1,
+                ultimo_error_entrega=error,
+                proximo_intento_entrega_at=proximo_intento_at,
+            )
+            .returning(m.Notificacion.intentos_entrega)
+        ).scalar_one()
+
 
 def _alerta_a_dominio(r: m.Alerta) -> puertos.Alerta:
     return puertos.Alerta(
