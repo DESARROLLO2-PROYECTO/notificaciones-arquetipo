@@ -198,6 +198,13 @@ def test_sin_llave_o_invalida_responde_401(client, llaves, hdrs):
         {"tamano": 101},
         {"tamano": "abc"},
         {"tamano": 2.5},
+        {"tipo": "DESCONOCIDO"},
+        {"estado": "DESCONOCIDO"},
+        {"desde": "2026-12-01"},
+        {"hasta": "2026-12-01T00:00:00+01:00"},
+        {"desde": "2026-12-02T00:00:00Z", "hasta": "2026-12-01T00:00:00Z"},
+        {"productoId": "INS_001"},
+        {"leida": "1"},
     ],
 )
 def test_parametros_invalidos_responden_422(client, llaves, params):
@@ -211,6 +218,33 @@ def test_parametros_invalidos_responden_422(client, llaves, params):
 def test_limites_validos_responden_200(client, llaves, params):
     r = client.get(URL, params=params, headers=headers(llaves, "notificaciones"))
     assert r.status_code == 200
+
+
+def test_filtros_combinados_con_rango_inclusivo(client, llaves):
+    crear_stock(client, llaves, 2)
+    credenciales = headers(llaves, "inventario")
+    items = client.get(URL, headers=credenciales).json()["items"]
+    objetivo = next(item for item in items if item["productoId"] == "INS-000")
+    filtros = {
+        "tipo": objetivo["tipo"],
+        "estado": objetivo["estado"],
+        "desde": objetivo["fechaRegistro"],
+        "hasta": objetivo["fechaRegistro"],
+        "productoId": "INS-000",
+        "leida": "false",
+        "tamano": 1,
+    }
+
+    respuesta = client.get(URL, params=filtros, headers=credenciales)
+    assert respuesta.status_code == 200
+    listado = respuesta.json()
+    assert listado["items"] == [objetivo]
+    assert listado["total"] == listado["totalPaginas"] == 1
+
+    respuesta = client.get(URL, params={**filtros, "leida": "true"}, headers=credenciales)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["items"] == []
+    assert respuesta.json()["mensaje"] == "No hay notificaciones que cumplan el filtro"
 
 
 # ---------- 500 (criterio 10) ----------
