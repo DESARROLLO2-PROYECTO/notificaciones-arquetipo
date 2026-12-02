@@ -23,10 +23,13 @@ la respuesta del destino.
 ### Cómo usarlo (worker de Rubio)
 
 ```python
-with Session(engine) as session, session.begin():          # una transacción por notificación
+with Session(engine) as session, session.begin():  # una transacción por notificación
     servicio = ServicioEntregas(
-        NotificacionRepo(session), EquipoRepo(session), CallbackRepo(session),
-        ResolutorDnsSistema(), ClienteWebhookHttpx(),
+        NotificacionRepo(session),
+        EquipoRepo(session),
+        CallbackRepo(session),
+        ResolutorDnsSistema(),
+        ClienteWebhookHttpx(),
     )
     resultado = servicio.entregar(mensaje.notificacion_id)
 # confirmar (ack) el mensaje de la cola siempre, sea cual sea el resultado (criterios 2, 3 y 6)
