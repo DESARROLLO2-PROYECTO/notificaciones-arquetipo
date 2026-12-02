@@ -20,7 +20,7 @@ notificación y devuelve un `ResultadoEntrega`. El worker y el ciclo solo tienen
 Los mensajes del log son los de los criterios 2, 3, 5 y 6. Nunca llevan el secreto ni el cuerpo de
 la respuesta del destino.
 
-### Cómo usarlo (worker de Rubio)
+### Cómo usarlo
 
 ```python
 with Session(engine) as session, session.begin():  # una transacción por notificación
@@ -43,15 +43,35 @@ with Session(engine) as session, session.begin():  # una transacción por notifi
   `X-Signature` = HMAC SHA-256 de `<timestamp>.<cuerpo>`) y espera como máximo 10 s. No sigue
   redirecciones.
 
-## Lo que falta (Rubio)
+## Worker y reintentos (Rubio)
 
-| Criterio | Pendiente |
+| Criterio | Cómo se cumple |
 |---|---|
-| 1 y 2 | Worker aio-pika que consuma `notif.<destino>` y llame a `entregar`; servicio nuevo en `docker-compose.prod.yml` con healthcheck |
-| 4 | Reintentos en el ciclo (`scripts/planificador.py`): tomar con bloqueo las pendientes con `proximo_intento_entrega_at` vencido y menos de 3 intentos, en orden de registro, y llamar a `entregar`. Falta un método `tomar_pendientes_entrega` en `NotificacionRepository`, igual al de publicación |
-| 6 | Las que quedaron `SIN_CALLBACK` no tienen próximo intento fijo: conviene que el ciclo también tome las publicadas, sin entregar, con menos de 3 intentos |
-| 8 | Ya se cumple: `POST /notificaciones` no espera la entrega |
-| Demo | Probar con los equipos falsos de `scripts/demo` |
+| 1 y 2 | `scripts/worker_entregas.py` consume `notif.<destino>` de a un mensaje, llama a `entregar` y confirma (ack) siempre: con cualquier resultado, con un cuerpo inválido o ante un error inesperado (se registra sin el cuerpo del mensaje) |
+| 4 | Cada ciclo del planificador (5 min) corre la tarea `entregas`: toma con bloqueo las notificaciones publicadas, sin entregar, con menos de 3 intentos y próximo intento vencido, en orden de registro, y llama a `entregar` con el mismo id |
+| 6 | `SIN_CALLBACK` no toca la fila: su próximo intento sigue vencido y el ciclo la retoma hasta que el destino registre o reactive un callback |
+| 7 | Una ya entregada no se vuelve a tomar ni a enviar |
+| 8 | `POST /notificaciones` no espera la entrega |
+
+- `NotificacionRepository.tomar_pendiente_entrega(ahora, excluir)` devuelve el id de la siguiente
+  pendiente con `FOR UPDATE SKIP LOCKED`. El ciclo la usa con `excluir` para no repetir en una
+  misma pasada las que siguen sin callback.
+- `app/infrastructure/entregas.py` tiene `entregar(id)` (la usa el worker) y
+  `reintentar_entregas()` (la usa el ciclo): una transacción por notificación, hasta 20 por ciclo (cada POST espera hasta 10 s), solo de destinos con callback activo.
+- El resumen del ciclo muestra `entregas=<cantidad entregadas>`.
+- `docker-compose.prod.yml` levanta el servicio `worker` junto a la API y el planificador, con
+  healthcheck por latido (`run/worker.latido`, cada 30 s).
+
+### Cómo correrlo
+
+```bash
+python -m scripts.worker_entregas               # consume hasta recibir SIGTERM o Ctrl+C
+python -m scripts.worker_entregas --verificar   # healthcheck: sale 0 si el latido es reciente
+docker compose --profile worker up              # local: apagado por defecto para no quitarle
+                                                # los mensajes al demo
+```
+
+Necesita `AMQP_URL`; sin ella termina con código 1.
 
 ## Notas
 

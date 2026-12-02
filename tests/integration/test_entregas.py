@@ -61,8 +61,7 @@ def preparar(postgres, *, callback=True, activo=True, **cambios):
                 equipo_emisor_id=inventario,
                 equipo_destino_id=inventario,
                 payload=DATOS,
-                publicada_at=AHORA,
-                **cambios,
+                **{"publicada_at": AHORA, **cambios},
             )
         )
         if callback:
@@ -217,3 +216,128 @@ def test_dos_workers_a_la_vez_envian_la_notificacion_una_sola_vez(base):
 
     assert sorted(resultados) == [ResultadoEntrega.ENTREGADA, ResultadoEntrega.YA_ENTREGADA]
     assert len(llamadas) == 1
+
+
+def ids_tomados(postgres, ahora=AHORA):
+    with Session(postgres) as session, session.begin():
+        repo = NotificacionRepo(session)
+        tomadas = []
+        while (id := repo.tomar_pendiente_entrega(ahora, tomadas)) is not None:
+            tomadas.append(id)
+        return tomadas
+
+
+def test_toma_las_pendientes_vencidas_por_orden_de_registro(base):
+    nueva = preparar(base, proximo_intento_entrega_at=AHORA, creada_at=AHORA - timedelta(minutes=1))
+    vieja = preparar(base, proximo_intento_entrega_at=AHORA, creada_at=AHORA - timedelta(hours=1))
+
+    assert ids_tomados(base) == [vieja, nueva]
+
+
+def test_no_toma_entregadas_agotadas_sin_vencer_ni_sin_publicar(base):
+    vencida = preparar(base, proximo_intento_entrega_at=AHORA)
+    preparar(base, proximo_intento_entrega_at=AHORA, entregada_at=AHORA)
+    preparar(base, proximo_intento_entrega_at=AHORA, intentos_entrega=3)
+    preparar(base, proximo_intento_entrega_at=AHORA + timedelta(seconds=1))
+    preparar(base, proximo_intento_entrega_at=AHORA, publicada_at=None)
+
+    assert ids_tomados(base) == [vencida]
+
+
+@pytest.mark.parametrize("config", [{"callback": False}, {"activo": False}])
+def test_no_toma_las_de_un_destino_sin_callback_activo(base, config):
+    preparar(base, proximo_intento_entrega_at=AHORA, **config)
+
+    assert ids_tomados(base) == []
+
+
+def test_la_fila_tomada_por_otra_transaccion_se_salta(base):
+    primera = preparar(base, proximo_intento_entrega_at=AHORA, creada_at=AHORA - timedelta(hours=1))
+    segunda = preparar(base, proximo_intento_entrega_at=AHORA, creada_at=AHORA)
+
+    with Session(base) as a, a.begin(), Session(base) as b, b.begin():
+        assert NotificacionRepo(a).tomar_pendiente_entrega(AHORA) == primera
+        assert NotificacionRepo(b).tomar_pendiente_entrega(AHORA) == segunda
+        assert NotificacionRepo(b).tomar_pendiente_entrega(AHORA, [segunda]) is None
+
+
+@pytest.fixture
+def destino(monkeypatch):
+    from app.infrastructure import entregas
+
+    falso = Destino(200)
+    monkeypatch.setattr(entregas, "ClienteWebhookHttpx", lambda: falso)
+    monkeypatch.setattr(entregas, "ResolutorDnsSistema", Resolutor)
+    return falso
+
+
+def vencida():
+    return {"proximo_intento_entrega_at": datetime.now(UTC) - timedelta(minutes=1)}
+
+
+def test_el_ciclo_entrega_las_pendientes_y_cuenta_las_entregadas(base, destino):
+    from app.infrastructure.entregas import reintentar_entregas
+
+    ids = [preparar(base, **vencida()) for _ in range(3)]
+
+    assert reintentar_entregas() == 3
+
+    assert all(fila(base, id).entregada_at is not None for id in ids)
+    assert len(destino.recibidos) == 3
+    assert reintentar_entregas() == 0  # ya no queda nada pendiente
+
+
+def test_el_ciclo_con_destino_caido_suma_un_intento_y_no_repite_en_la_misma_pasada(base, destino):
+    from app.infrastructure.entregas import reintentar_entregas
+
+    destino.respuesta = 503
+    id = preparar(base, **vencida())
+
+    assert reintentar_entregas() == 0
+
+    f = fila(base, id)
+    assert f.intentos_entrega == 1 and f.entregada_at is None
+    assert f.proximo_intento_entrega_at > datetime.now(UTC)
+    assert len(destino.recibidos) == 1
+
+
+def test_el_ciclo_sin_callback_la_deja_pendiente_sin_bloquear_a_las_demas(base, destino):
+    from app.infrastructure.entregas import reintentar_entregas
+
+    sin_callback = preparar(base, callback=False, **vencida())
+
+    assert reintentar_entregas() == 0  # termina aunque la fila siga vencida
+    assert fila(base, sin_callback).intentos_entrega == 0
+
+    with Session(base) as session, session.begin():
+        CallbackRepo(session).crear(equipo_id(session, "inventario"), URL, "s" * 40, AHORA)
+
+    assert reintentar_entregas() == 1
+    assert fila(base, sin_callback).entregada_at is not None
+
+
+def test_entregar_de_la_infraestructura_usa_su_propia_transaccion(base, destino):
+    from app.infrastructure.entregas import entregar as entregar_en_su_transaccion
+
+    id = preparar(base)
+
+    assert entregar_en_su_transaccion(id) == ResultadoEntrega.ENTREGADA
+    assert fila(base, id).entregada_at is not None
+
+
+def test_el_ciclo_sigue_con_las_demas_si_una_falla_de_forma_inesperada(base, destino, monkeypatch):
+    from app.infrastructure.entregas import reintentar_entregas
+
+    primera, segunda = (preparar(base, **vencida()) for _ in range(2))
+    enviar = destino.enviar
+
+    def falla_la_primera(url, cuerpo, cabeceras, timeout_s):
+        if str(primera).encode() in cuerpo:
+            raise RuntimeError("fallo inesperado")
+        return enviar(url, cuerpo, cabeceras, timeout_s)
+
+    monkeypatch.setattr(destino, "enviar", falla_la_primera)
+
+    assert reintentar_entregas() == 1
+    assert fila(base, primera).intentos_entrega == 0
+    assert fila(base, segunda).entregada_at is not None

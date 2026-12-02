@@ -1,5 +1,6 @@
 """Entidades y puertos del dominio. La infraestructura los implementa."""
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -180,6 +181,17 @@ class NotificacionRepository(Protocol):
         """Sin publicar, con menos de 3 intentos y de más de 1 min, por orden de creación.
 
         Bloquea las filas hasta terminar la transacción y se salta las ya bloqueadas.
+        """
+        ...
+
+    def tomar_pendiente_entrega(
+        self, ahora: datetime, excluir: Collection[UUID] = ()
+    ) -> UUID | None:
+        """Publicada, sin entregar, con menos de 3 intentos, próximo intento vencido y destino con
+        callback activo; la más vieja.
+
+        Bloquea la fila hasta terminar la transacción y se salta las ya bloqueadas. `excluir`
+        evita volver a tomar en la misma pasada las ya procesadas.
         """
         ...
 
