@@ -1,7 +1,12 @@
 import time
+from datetime import UTC, datetime
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
+from sqlalchemy import update
+
+from app.infrastructure.models import Notificacion
 
 URL = "/notificaciones/estado"
 MSG_422 = "Solicitud inválida: verifique los parámetros enviados"
@@ -198,6 +203,13 @@ def test_sin_llave_o_invalida_responde_401(client, llaves, hdrs):
         {"tamano": 101},
         {"tamano": "abc"},
         {"tamano": 2.5},
+        {"tipo": "DESCONOCIDO"},
+        {"estado": "DESCONOCIDO"},
+        {"desde": "2026-12-01"},
+        {"hasta": "2026-12-01T00:00:00+01:00"},
+        {"desde": "2026-12-02T00:00:00Z", "hasta": "2026-12-01T00:00:00Z"},
+        {"productoId": "INS_001"},
+        {"leida": "1"},
     ],
 )
 def test_parametros_invalidos_responden_422(client, llaves, params):
@@ -211,6 +223,102 @@ def test_parametros_invalidos_responden_422(client, llaves, params):
 def test_limites_validos_responden_200(client, llaves, params):
     r = client.get(URL, params=params, headers=headers(llaves, "notificaciones"))
     assert r.status_code == 200
+
+
+def test_filtros_combinados_con_rango_inclusivo(client, llaves):
+    crear_stock(client, llaves, 2)
+    credenciales = headers(llaves, "inventario")
+    items = client.get(URL, headers=credenciales).json()["items"]
+    objetivo = next(item for item in items if item["productoId"] == "INS-000")
+    filtros = {
+        "tipo": objetivo["tipo"],
+        "estado": objetivo["estado"],
+        "desde": objetivo["fechaRegistro"],
+        "hasta": objetivo["fechaRegistro"],
+        "productoId": "INS-000",
+        "leida": "false",
+        "tamano": 1,
+    }
+
+    respuesta = client.get(URL, params=filtros, headers=credenciales)
+    assert respuesta.status_code == 200
+    listado = respuesta.json()
+    assert listado["items"] == [objetivo]
+    assert listado["total"] == listado["totalPaginas"] == 1
+
+    respuesta = client.get(URL, params={**filtros, "leida": "true"}, headers=credenciales)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["items"] == []
+    assert respuesta.json()["mensaje"] == "No hay notificaciones que cumplan el filtro"
+
+
+@pytest.fixture
+def notificaciones_para_filtros(client, llaves, postgres):
+    crear_stock(client, llaves, 2)
+    crear_condicion(client, llaves, 1)
+    respuesta = client.get(URL, headers=headers(llaves, "notificaciones"))
+    assert respuesta.status_code == 200
+    ids = {
+        item.get("productoId") or item["codigoCondicion"]: item["id"]
+        for item in respuesta.json()["items"]
+    }
+    antigua = datetime(2026, 12, 1, 9, tzinfo=UTC)
+    reciente = datetime(2026, 12, 1, 10, tzinfo=UTC)
+    with postgres.begin() as conexion:
+        conexion.execute(
+            update(Notificacion)
+            .where(Notificacion.id == UUID(ids["INS-000"]))
+            .values(creada_at=antigua, publicada_at=antigua, entregada_at=None, leida_at=None)
+        )
+        conexion.execute(
+            update(Notificacion)
+            .where(Notificacion.id == UUID(ids["INS-001"]))
+            .values(
+                creada_at=reciente, publicada_at=reciente, entregada_at=reciente, leida_at=reciente
+            )
+        )
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("parametros", "rol", "coincidencias"),
+    [
+        ({"tipo": "STOCK_BAJO_INSUMO"}, "notificaciones", ["INS-001", "INS-000"]),
+        ({"estado": "publicada"}, "inventario", ["INS-000"]),
+        ({"desde": "2026-12-01T10:00:00Z"}, "inventario", ["INS-001"]),
+        ({"hasta": "2026-12-01T09:00:00Z"}, "inventario", ["INS-000"]),
+        ({"productoId": "INS-001"}, "inventario", ["INS-001"]),
+        ({"leida": "true"}, "inventario", ["INS-001"]),
+        ({"leida": "false"}, "inventario", ["INS-000"]),
+    ],
+)
+def test_cada_filtro_por_separado(
+    client, llaves, notificaciones_para_filtros, parametros, rol, coincidencias
+):
+    respuesta = client.get(URL, params=parametros, headers=headers(llaves, rol))
+
+    assert respuesta.status_code == 200, respuesta.text
+    listado = respuesta.json()
+    assert [item["id"] for item in listado["items"]] == [
+        notificaciones_para_filtros[clave] for clave in coincidencias
+    ]
+    assert listado["total"] == len(coincidencias)
+    assert listado["totalPaginas"] == 1
+
+
+def test_filtro_por_tipo_respeta_el_destino(client, llaves):
+    crear_condicion(client, llaves, 1)
+    parametros = {"tipo": "CONDICION_URGENTE"}
+    autorizada = client.get(URL, params=parametros, headers=headers(llaves, "fabricacion"))
+    assert autorizada.status_code == 200
+    assert autorizada.json()["total"] == 1
+
+    respuesta = client.get(URL, params=parametros, headers=headers(llaves, "inventario"))
+    assert respuesta.status_code == 200, respuesta.text
+    listado = respuesta.json()
+    assert listado["items"] == []
+    assert listado["total"] == listado["totalPaginas"] == 0
+    assert listado["mensaje"] == "No hay notificaciones que cumplan el filtro"
 
 
 # ---------- 500 (criterio 10) ----------

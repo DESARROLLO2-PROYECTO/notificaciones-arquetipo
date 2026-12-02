@@ -52,8 +52,9 @@ class FakeNotificacionRepo:
         self._datos = datos
         self.llamadas: list[tuple] = []
 
-    def listar(self, equipo_destino_id, pagina, tamano):
-        self.llamadas.append((equipo_destino_id, pagina, tamano))
+    def listar(self, equipo_destino_id, pagina, tamano, **filtros):
+        activos = {nombre: valor for nombre, valor in filtros.items() if valor is not None}
+        self.llamadas.append((equipo_destino_id, pagina, tamano, activos))
         filtradas = [
             n
             for n in self._datos
@@ -110,7 +111,25 @@ def test_admin_ve_todas_y_ordenadas_de_mas_reciente_a_mas_antigua():
 
     assert [i.id for i in r.items] == [nuevas.id, viejas.id]
     assert r.total == 2
-    assert uow.notificaciones.llamadas == [(None, 1, 20)]  # admin => sin filtro
+    assert uow.notificaciones.llamadas == [(None, 1, 20, {})]  # admin => sin filtro
+
+
+def test_listar_estado_envia_filtros_al_repositorio():
+    servicio, uow = crear_servicio([])
+    filtros = {
+        "tipo": "STOCK_BAJO_INSUMO",
+        "desde": AHORA - timedelta(hours=1),
+        "hasta": AHORA,
+        "leida": False,
+        "producto_id": "INS-001",
+        "estado": "publicada",
+    }
+
+    resultado = servicio.listar_estado(INVENTARIO, **filtros)
+
+    assert uow.notificaciones.llamadas == [(INVENTARIO, 1, 20, filtros)]
+    assert resultado.total == resultado.total_paginas == 0
+    assert resultado.mensaje == "No hay notificaciones que cumplan el filtro"
 
 
 def test_rol_no_admin_solo_ve_su_destino():

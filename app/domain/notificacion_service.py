@@ -357,9 +357,25 @@ class ServicioNotificaciones:
         equipo_destino_id: int | None,  # None = API Key de administración
         pagina: int = 1,
         tamano: int = 20,
+        tipo: str | None = None,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        leida: bool | None = None,
+        producto_id: str | None = None,
+        estado: str | None = None,
     ) -> puertos.ListadoNotificaciones:
         with self._uow_factory() as uow:
-            notificaciones, total = uow.notificaciones.listar(equipo_destino_id, pagina, tamano)
+            notificaciones, total = uow.notificaciones.listar(
+                equipo_destino_id,
+                pagina,
+                tamano,
+                tipo=tipo,
+                desde=desde,
+                hasta=hasta,
+                leida=leida,
+                producto_id=producto_id,
+                estado=estado,
+            )
             nombres_equipo: dict[int, str] = {}
             for id_ in {n.equipo_destino_id for n in notificaciones}:
                 equipo = uow.equipos.obtener(id_)
@@ -368,13 +384,23 @@ class ServicioNotificaciones:
                 nombres_equipo[id_] = equipo.nombre
 
             items = [_a_item(n, nombres_equipo[n.equipo_destino_id]) for n in notificaciones]
+        mensaje = None
+        if total == 0:
+            hay_filtros = any(
+                valor is not None for valor in (tipo, desde, hasta, leida, producto_id, estado)
+            )
+            mensaje = (
+                "No hay notificaciones que cumplan el filtro"
+                if hay_filtros
+                else "No hay notificaciones registradas"
+            )
         return puertos.ListadoNotificaciones(
             items=items,
             pagina=pagina,
             tamano=tamano,
             total_paginas=ceil(total / tamano),  # 0 cuando total == 0
             total=total,
-            mensaje="No hay notificaciones registradas" if total == 0 else None,
+            mensaje=mensaje,
         )
 
 

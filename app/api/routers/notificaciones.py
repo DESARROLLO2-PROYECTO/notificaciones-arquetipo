@@ -1,6 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import AwareDatetime, BeforeValidator
 
 from app.api.contrato import respuestas
 from app.api.deps import ServicioNotificacionesDep
@@ -18,6 +20,22 @@ from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
 
 router = APIRouter(prefix="/notificaciones")
+
+TipoFiltro = Literal[
+    "STOCK_BAJO_INSUMO", "STOCK_BAJO_PRODUCTO", "CONDICION_URGENTE", "ACUMULACION_PEDIDOS"
+]
+EstadoFiltro = Literal[
+    "pendiente_publicacion", "publicacion_fallida", "publicada", "entregada", "entrega_fallida"
+]
+
+
+def _validar_fecha_iso(valor: str) -> str:
+    if "T" not in valor or not valor.endswith(("Z", "+00:00", "-00:00")):
+        raise ValueError("Debe ser una fecha ISO 8601 en UTC")
+    return valor
+
+
+FechaFiltro = Annotated[AwareDatetime, BeforeValidator(_validar_fecha_iso)]
 
 
 @router.post(
@@ -181,6 +199,9 @@ def ejecutar_ciclo(
         "por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, "
         "publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al "
         "consultar, y los datos propios de su tipo.\n\n"
+        "Los filtros se combinan antes de paginar. El rango de fechas UTC es inclusivo. "
+        "Si la búsqueda filtrada no tiene coincidencias, devuelve el mensaje "
+        "«No hay notificaciones que cumplan el filtro».\n\n"
         "La consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a "
         "llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, "
         "`totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas»."
@@ -243,9 +264,31 @@ def listar_notificaciones(
     servicio: ServicioNotificacionesDep,
     pagina: Annotated[int, Query(ge=1)] = 1,
     tamano: Annotated[int, Query(ge=1, le=100)] = 20,
+    tipo: TipoFiltro | None = None,
+    estado: EstadoFiltro | None = None,
+    desde: FechaFiltro | None = None,
+    hasta: FechaFiltro | None = None,
+    producto_id: Annotated[
+        str | None, Query(alias="productoId", pattern=r"^[A-Za-z0-9-]+$")
+    ] = None,
+    leida: Literal["true", "false"] | None = None,
 ) -> ListadoNotificacionesResponse:
+    if desde is not None and hasta is not None and desde > hasta:
+        raise RequestValidationError(
+            [{"loc": ("query", "hasta"), "msg": "Debe ser igual o posterior a desde"}]
+        )
     destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
-    listado = servicio.listar_estado(destino_id, pagina, tamano)
+    listado = servicio.listar_estado(
+        destino_id,
+        pagina,
+        tamano,
+        tipo=tipo,
+        estado=estado,
+        desde=desde,
+        hasta=hasta,
+        producto_id=producto_id,
+        leida=None if leida is None else leida == "true",
+    )
     return ListadoNotificacionesResponse(
         items=[
             ItemNotificacionResponse(

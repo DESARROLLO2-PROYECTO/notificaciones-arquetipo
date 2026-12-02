@@ -1670,7 +1670,7 @@
     },
     "/notificaciones/estado": {
       "get": {
-        "description": "Devuelve las notificaciones cuyo destino corresponde al rol de la API Key, de la más reciente a la más antigua. La llave de administración ve todas; las demás solo ven las de su propio destino.\n\nPaginado con `pagina` (entero ≥ 1, por defecto 1) y `tamano` (entero de 1 a 100, por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al consultar, y los datos propios de su tipo.\n\nLa consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, `totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas».",
+        "description": "Devuelve las notificaciones cuyo destino corresponde al rol de la API Key, de la más reciente a la más antigua. La llave de administración ve todas; las demás solo ven las de su propio destino.\n\nPaginado con `pagina` (entero ≥ 1, por defecto 1) y `tamano` (entero de 1 a 100, por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al consultar, y los datos propios de su tipo.\n\nLos filtros se combinan antes de paginar. El rango de fechas UTC es inclusivo. Si la búsqueda filtrada no tiene coincidencias, devuelve el mensaje «No hay notificaciones que cumplan el filtro».\n\nLa consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, `totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas».",
         "operationId": "listarNotificaciones",
         "parameters": [
           {
@@ -1694,6 +1694,122 @@
               "minimum": 1,
               "title": "Tamano",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tipo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "STOCK_BAJO_INSUMO",
+                    "STOCK_BAJO_PRODUCTO",
+                    "CONDICION_URGENTE",
+                    "ACUMULACION_PEDIDOS"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tipo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendiente_publicacion",
+                    "publicacion_fallida",
+                    "publicada",
+                    "entregada",
+                    "entrega_fallida"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "in": "query",
+            "name": "desde",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Desde"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hasta",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hasta"
+            }
+          },
+          {
+            "in": "query",
+            "name": "productoId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Productoid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "leida",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Leida"
             }
           }
         ],
