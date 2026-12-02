@@ -721,6 +721,24 @@ def test_ejecutar_ciclo_una_tarea_que_falla_no_detiene_a_las_demas(
     assert "Falló la tarea del ciclo: rota" in caplog.text
 
 
+def test_el_ciclo_incluye_las_entregas_si_se_configuran(uow: FakeUnitOfWork):
+    servicio = ServicioNotificaciones(lambda: uow, FakePublicador(), lambda: 4)
+
+    assert servicio.ejecutar_ciclo() == ({"alertas": 0, "publicaciones": 0, "entregas": 4}, [])
+
+
+def test_una_falla_en_las_entregas_no_detiene_las_demas_tareas(uow: FakeUnitOfWork, caplog):
+    def rota() -> int:
+        raise RuntimeError("destino caído")
+
+    servicio = ServicioNotificaciones(lambda: uow, FakePublicador(), rota)
+
+    resumen, errores = servicio.ejecutar_ciclo()
+
+    assert resumen == {"alertas": 0, "publicaciones": 0} and errores == ["entregas"]
+    assert "Falló la tarea del ciclo: entregas" in caplog.text
+
+
 def test_concurrencia_con_ganador_ya_resuelto_reintenta_una_vez(uow: FakeUnitOfWork):
     servicio = ServicioNotificaciones(lambda: uow, FakePublicador())
     uow.alerta_concurrente_al_hacer_commit = puertos.Alerta(

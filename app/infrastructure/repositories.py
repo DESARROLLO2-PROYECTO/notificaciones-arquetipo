@@ -1,11 +1,11 @@
 """Repository/DAO: implementa los puertos de app/domain/puertos.py con SQLAlchemy."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 from types import TracebackType
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -341,6 +341,128 @@ class NotificacionRepo:
             .with_for_update(skip_locked=True)
         ).all()
         return [_notificacion_a_dominio(r) for r in filas]
+
+    def tomar_pendiente_entrega(
+        self, ahora: datetime, excluir: Collection[UUID] = ()
+    ) -> UUID | None:
+        # SKIP LOCKED: un worker y el ciclo a la vez nunca toman la misma notificación.
+        return self._s.scalar(
+            select(m.Notificacion.id)
+            .where(
+                m.Notificacion.publicada_at.is_not(None),
+                m.Notificacion.entregada_at.is_(None),
+                m.Notificacion.intentos_entrega < puertos.MAX_INTENTOS_ENTREGA,
+                m.Notificacion.proximo_intento_entrega_at <= ahora,
+                m.Notificacion.id.not_in(excluir),
+                # Sin callback activo no hay a quién entregar: no ocupan el lote del ciclo.
+                select(m.Callback.id)
+                .where(
+                    m.Callback.equipo_id == m.Notificacion.equipo_destino_id,
+                    m.Callback.activo.is_(True),
+                )
+                .exists(),
+            )
+            .order_by(m.Notificacion.creada_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+
+    def listar(
+        self,
+        equipo_destino_id: int | None,
+        pagina: int,
+        tamano: int,
+        tipo: str | None = None,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        leida: bool | None = None,
+        producto_id: str | None = None,
+        estado: str | None = None,
+    ) -> tuple[list[puertos.Notificacion], int]:
+        filtros = []
+        if equipo_destino_id is not None:  # None = API Key de administración
+            filtros.append(m.Notificacion.equipo_destino_id == equipo_destino_id)
+
+        if tipo is not None:
+            filtros.append(m.Notificacion.tipo == tipo)
+
+        if desde is not None:
+            filtros.append(m.Notificacion.creada_at >= desde)
+
+        if hasta is not None:
+            filtros.append(m.Notificacion.creada_at <= hasta)
+
+        if leida is True:
+            filtros.append(m.Notificacion.leida_at.is_not(None))
+        elif leida is False:
+            filtros.append(m.Notificacion.leida_at.is_(None))
+
+        if producto_id is not None:
+            filtros.append(m.Notificacion.payload["productoId"].astext == producto_id)
+
+        if estado is not None:
+            # Mantener la precedencia de calcular_estado en el servicio.
+            estado_calculado = case(
+                (m.Notificacion.entregada_at.is_not(None), "entregada"),
+                (
+                    m.Notificacion.publicada_at.is_not(None)
+                    & (m.Notificacion.intentos_entrega >= puertos.MAX_INTENTOS_ENTREGA),
+                    "entrega_fallida",
+                ),
+                (m.Notificacion.publicada_at.is_not(None), "publicada"),
+                (
+                    m.Notificacion.intentos_publicacion >= puertos.MAX_INTENTOS_PUBLICACION,
+                    "publicacion_fallida",
+                ),
+                else_="pendiente_publicacion",
+            )
+            filtros.append(estado_calculado == estado)
+
+        total = (
+            self._s.scalar(select(func.count()).select_from(m.Notificacion).where(*filtros)) or 0
+        )
+
+        filas = self._s.scalars(
+            select(m.Notificacion)
+            .where(*filtros)
+            # id como desempate: sin él, filas con la misma creada_at pueden
+            # repetirse o saltarse entre páginas.
+            .order_by(m.Notificacion.creada_at.desc(), m.Notificacion.id.desc())
+            .offset((pagina - 1) * tamano)
+            .limit(tamano)
+        ).all()
+
+        return [_notificacion_a_dominio(r) for r in filas], total
+
+    def obtener_para_entrega(self, id: UUID) -> puertos.Notificacion | None:
+        r = self._s.scalar(
+            select(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if r is None else _notificacion_a_dominio(r)
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        self._s.execute(
+            update(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .values(entregada_at=ahora, proximo_intento_entrega_at=None, ultimo_error_entrega=None)
+        )
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        return self._s.execute(
+            update(m.Notificacion)
+            .where(m.Notificacion.id == id)
+            .values(
+                intentos_entrega=m.Notificacion.intentos_entrega + 1,
+                ultimo_error_entrega=error,
+                proximo_intento_entrega_at=proximo_intento_at,
+            )
+            .returning(m.Notificacion.intentos_entrega)
+        ).scalar_one()
 
 
 def _alerta_a_dominio(r: m.Alerta) -> puertos.Alerta:

@@ -69,6 +69,19 @@ services:
         condition: service_healthy
     networks: [notif_net]
 
+  worker:
+    # Opcional: `docker compose --profile worker up`. Entrega cada notificación a su callback.
+    # Apagado por defecto: el demo lee las colas por su cuenta y un consumidor siempre activo
+    # le quitaría los mensajes.
+    profiles: [worker]
+    build: .
+    env_file: .env
+    command: ["python", "-m", "scripts.worker_entregas"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [notif_net]
+
 networks:
   notif_net:
 

@@ -58,6 +58,25 @@ services:
       start_period: 30s
     networks: [notif_net]
 
+  worker:
+    # Misma imagen que la API, otro proceso: consume las colas notif.<destino> y entrega cada
+    # notificación al callback de su equipo (HU-NOT-17). Espera a la API para no arrancar antes
+    # de las migraciones.
+    image: ${API_IMAGE:?falta API_IMAGE en .env}
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "scripts.worker_entregas"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.worker_entregas", "--verificar"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks: [notif_net]
+
   caddy:
     # HTTPS automático (Let's Encrypt) y puertos estándar, como pide el DAS (443).
     image: caddy:2.10.2-alpine

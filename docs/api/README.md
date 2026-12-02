@@ -89,4 +89,6 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 
 Use `respuestas(401, 403, 422, 500)` de `app/api/contrato.py`, ponga `summary`, `description` y
 `tags`, describa los campos con `Field(description=...)` y agregue ejemplos. `tests/unit/test_openapi.py`
-falla si falta algo.
+falla si falta algo. Además, todas las pruebas de integración validan cada respuesta (código y cuerpo)
+contra `docs/api/openapi.json` (`tests/integration/contrato.py`): si el endpoint responde algo que no
+declaró, la prueba falla.
