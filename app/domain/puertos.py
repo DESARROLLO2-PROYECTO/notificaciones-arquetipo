@@ -63,8 +63,8 @@ class TipoNotificacion:
     ttl_alerta_min: int
     activo: bool
     codigo: str
-    equipo_emisor_id: int | None = None
-    equipo_destino_id: int | None = None
+    equipo_emisor_id: int 
+    equipo_destino_id: int
     schema: dict[str, Any] | list[str] | None = None
 
 
@@ -90,7 +90,7 @@ class DestinatarioRepository(Protocol):
 class Notificacion:
     tipo: str
     equipo_emisor_id: int
-    equipo_destino_id: int 
+    equipo_destino_id: int
     id: UUID = field(default_factory=uuid4)
     creada_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     intentos_publicacion: int = 0
@@ -138,9 +138,11 @@ class NotificacionRepository(Protocol):
         """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
         ...
 
+
 """
 Clases de item y listado para retorno paginado y filtrado de notificaciones
 """
+
 
 @dataclass(frozen=True)
 class ItemNotificacion:
@@ -162,6 +164,7 @@ class ListadoNotificaciones:
     total_paginas: int
     total: int
     mensaje: str | None = None
+
 
 """
 Listado ENUM de motivos válidos para la resolución de la alerta

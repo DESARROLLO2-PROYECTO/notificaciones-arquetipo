@@ -65,6 +65,7 @@ def rabbitmq():
     finally:
         contenedor.stop()
 
+
 # Catálogos que siembran las migraciones: no se vacían.
 CONSERVAR = {"alembic_version", "equipos", "tipos_notificacion"}
 

@@ -273,18 +273,18 @@ class NotificacionRepo:
         return [_notificacion_a_dominio(r) for r in filas]
 
     def listar(
-    self,
-    equipo_destino_id: int | None,
-    pagina: int,
-    tamano: int,
-) -> tuple[list[puertos.Notificacion], int]:
+        self,
+        equipo_destino_id: int | None,
+        pagina: int,
+        tamano: int,
+    ) -> tuple[list[puertos.Notificacion], int]:
         filtros = []
         if equipo_destino_id is not None:  # None = API Key de administración
             filtros.append(m.Notificacion.equipo_destino_id == equipo_destino_id)
 
-        total = self._s.scalar(
-            select(func.count()).select_from(m.Notificacion).where(*filtros)
-        ) or 0
+        total = (
+            self._s.scalar(select(func.count()).select_from(m.Notificacion).where(*filtros)) or 0
+        )
 
         filas = self._s.scalars(
             select(m.Notificacion)

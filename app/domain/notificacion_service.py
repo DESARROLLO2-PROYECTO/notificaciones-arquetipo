@@ -1,11 +1,10 @@
-
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
-from math import ceil
 
 from app.domain import puertos
 from app.domain.errores import (
@@ -14,7 +13,11 @@ from app.domain.errores import (
     NoAutorizado,
     TipoNotificacionInvalido,
 )
-from app.domain.puertos import MAX_INTENTOS_PUBLICACION, MAX_INTENTOS_ENTREGA, MensajeNotificacion, ResolucionAlerta
+from app.domain.puertos import (
+    MAX_INTENTOS_PUBLICACION,
+    MensajeNotificacion,
+    ResolucionAlerta,
+)
 
 logger = logging.getLogger("notificaciones")
 
@@ -91,7 +94,7 @@ class ServicioNotificaciones:
         evento: str,
         tipo_codigo: str,
         datos: dict[str, Any],
-        equipo_emisor_id: int | None,
+        equipo_emisor_id: int,
     ) -> ResultadoRegistro:
         with self._uow_factory() as uow:
             tipo_notif = uow.tipos.obtener_por_codigo(tipo_codigo)
@@ -335,17 +338,14 @@ class ServicioNotificaciones:
         equipo = uow.equipos.obtener(equipo_destino_id)
         return equipo.nombre if equipo is not None else "desconocido"
 
-
     def listar_estado(
-    self,
-    equipo_destino_id: int | None,  # None = API Key de administración
-    pagina: int = 1,
-    tamano: int = 20,
-) -> puertos.ListadoNotificaciones:
+        self,
+        equipo_destino_id: int | None,  # None = API Key de administración
+        pagina: int = 1,
+        tamano: int = 20,
+    ) -> puertos.ListadoNotificaciones:
         with self._uow_factory() as uow:
-            notificaciones, total = uow.notificaciones.listar(
-                equipo_destino_id, pagina, tamano
-            )
+            notificaciones, total = uow.notificaciones.listar(equipo_destino_id, pagina, tamano)
             nombres_equipo: dict[int, str] = {}
             for id_ in {n.equipo_destino_id for n in notificaciones}:
                 equipo = uow.equipos.obtener(id_)
@@ -365,18 +365,19 @@ class ServicioNotificaciones:
 
 
 def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
-        if not isinstance(n.payload, dict):
-            raise ValueError(f"Payload inválido en notificación {n.id}")
-        return puertos.ItemNotificacion(
-            id=n.id,
-            tipo=n.tipo,
-            destino=destino,
-            mensaje=_construir_mensaje(n.tipo, n.payload),
-            fecha_registro=n.creada_at.astimezone(UTC),
-            estado=calcular_estado(n),
-            leida=n.leida_at is not None,
-            datos=_datos_por_tipo(n.tipo, n.payload),
-        )
+    if not isinstance(n.payload, dict):
+        raise ValueError(f"Payload inválido en notificación {n.id}")
+    return puertos.ItemNotificacion(
+        id=n.id,
+        tipo=n.tipo,
+        destino=destino,
+        mensaje=_construir_mensaje(n.tipo, n.payload),
+        fecha_registro=n.creada_at.astimezone(UTC),
+        estado=calcular_estado(n),
+        leida=n.leida_at is not None,
+        datos=_datos_por_tipo(n.tipo, n.payload),
+    )
+
 
 def calcular_estado(n: puertos.Notificacion) -> str:
     if n.entregada_at is not None:
@@ -390,7 +391,7 @@ def calcular_estado(n: puertos.Notificacion) -> str:
     return "pendiente_publicacion"
 
 
-def _datos_por_tipo(tipo: str, p: dict) -> dict:
+def _datos_por_tipo(tipo: str, p: dict[str, Any]) -> dict[str, Any]:
     match tipo:
         case "STOCK_BAJO_INSUMO" | "STOCK_BAJO_PRODUCTO":
             return {k: p[k] for k in ("productoId", "nombre", "stockActual", "stockMinimo")}
@@ -400,6 +401,7 @@ def _datos_por_tipo(tipo: str, p: dict) -> dict:
             return {k: p[k] for k in ("cantidadPedidos", "umbral")}
         case _:
             raise ValueError(f"Tipo desconocido: {tipo}")
+
 
 MAX_LONGITUD_MENSAJE = 200
 
@@ -420,8 +422,7 @@ def _construir_mensaje(tipo: str, p: dict[str, Any]) -> str:
             mensaje = f"Condición urgente {p['codigoCondicion']}: {p['descripcion']}"
         case "ACUMULACION_PEDIDOS":
             mensaje = (
-                f"Acumulación de pedidos: {p['cantidadPedidos']} pendientes "
-                f"(umbral {p['umbral']})"
+                f"Acumulación de pedidos: {p['cantidadPedidos']} pendientes (umbral {p['umbral']})"
             )
         case _:
             raise ValueError(f"Tipo desconocido: {tipo}")

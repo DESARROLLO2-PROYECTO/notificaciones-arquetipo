@@ -1,17 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status, Query
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.api.contrato import respuestas
 from app.api.deps import ServicioNotificacionesDep
 from app.api.schemas import (
     CicloResponse,
     CrearNotificacionBody,
+    ItemNotificacionResponse,
+    ListadoNotificacionesResponse,
     MensajeResponse,
     NotificacionCreadaResponse,
     NotificacionDuplicadaResponse,
-    ItemNotificacionResponse,
-    ListadoNotificacionesResponse
 )
 from app.domain.autenticacion_service import Identidad
 from app.domain.errores import NoAutorizado
@@ -244,25 +244,25 @@ def listar_notificaciones(
     pagina: Annotated[int, Query(ge=1)] = 1,
     tamano: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ListadoNotificacionesResponse:
-        destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
-        listado = servicio.listar_estado(destino_id, pagina, tamano)
-        return ListadoNotificacionesResponse(
-            items=[
-                ItemNotificacionResponse(
-                    id=i.id,
-                    tipo=i.tipo,
-                    destino=i.destino,
-                    mensaje=i.mensaje,
-                    fechaRegistro=i.fecha_registro,
-                    estado=i.estado,
-                    leida=i.leida,
-                    **i.datos,
-                )
-                for i in listado.items
-            ],
-            pagina=listado.pagina,
-            tamano=listado.tamano,
-            totalPaginas=listado.total_paginas,
-            total=listado.total,
-            mensaje=listado.mensaje,
-        )
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    listado = servicio.listar_estado(destino_id, pagina, tamano)
+    return ListadoNotificacionesResponse(
+        items=[
+            ItemNotificacionResponse(
+                id=i.id,
+                tipo=i.tipo,
+                destino=i.destino,
+                mensaje=i.mensaje,
+                fechaRegistro=i.fecha_registro,
+                estado=i.estado,
+                leida=i.leida,
+                **i.datos,
+            )
+            for i in listado.items
+        ],
+        pagina=listado.pagina,
+        tamano=listado.tamano,
+        totalPaginas=listado.total_paginas,
+        total=listado.total,
+        mensaje=listado.mensaje,
+    )

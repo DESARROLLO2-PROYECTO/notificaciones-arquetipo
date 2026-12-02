@@ -1,10 +1,10 @@
 """Validator / DTO (Pydantic v2). JSON en camelCase."""
 
 import re
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
-from datetime import datetime
 
 from email_validator import validate_email
 from pydantic import (

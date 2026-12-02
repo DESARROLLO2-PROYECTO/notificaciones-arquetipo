@@ -47,6 +47,7 @@ def crear_condicion(client, llaves, n):
 
 # ---------- 200: estructura, orden, campos (criterios 1, 2, 5) ----------
 
+
 def test_listado_con_estructura_orden_y_campos(client, llaves):
     crear_stock(client, llaves, 3)
 
@@ -95,6 +96,7 @@ def test_condicion_urgente_expone_solo_sus_campos(client, llaves):
 
 # ---------- listado vacío (criterio 7) ----------
 
+
 def test_listado_vacio_con_mensaje(client, llaves):
     r = client.get(URL, headers=headers(llaves, "inventario"))
 
@@ -111,6 +113,7 @@ def test_listado_vacio_con_mensaje(client, llaves):
 
 # ---------- paginación (criterio 3) ----------
 
+
 def test_paginacion_por_defecto_devuelve_20(client, llaves):
     crear_stock(client, llaves, 25)
 
@@ -125,8 +128,9 @@ def test_paginas_sucesivas_no_repiten_ni_pierden_items(client, llaves):
     crear_stock(client, llaves, 5)
     h = headers(llaves, "notificaciones")
 
-    paginas = [client.get(URL, params={"pagina": p, "tamano": 2}, headers=h).json()
-               for p in (1, 2, 3)]
+    paginas = [
+        client.get(URL, params={"pagina": p, "tamano": 2}, headers=h).json() for p in (1, 2, 3)
+    ]
 
     assert [len(p["items"]) for p in paginas] == [2, 2, 1]
     assert all(p["totalPaginas"] == 3 and p["total"] == 5 for p in paginas)
@@ -137,8 +141,9 @@ def test_paginas_sucesivas_no_repiten_ni_pierden_items(client, llaves):
 def test_pagina_fuera_de_rango_devuelve_items_vacios(client, llaves):
     crear_stock(client, llaves, 3)
 
-    r = client.get(URL, params={"pagina": 9, "tamano": 2},
-                   headers=headers(llaves, "notificaciones"))
+    r = client.get(
+        URL, params={"pagina": 9, "tamano": 2}, headers=headers(llaves, "notificaciones")
+    )
 
     assert r.status_code == 200
     assert r.json()["items"] == []
@@ -146,6 +151,7 @@ def test_pagina_fuera_de_rango_devuelve_items_vacios(client, llaves):
 
 
 # ---------- filtro por rol (criterios 1 y 6) ----------
+
 
 def test_cada_rol_ve_solo_su_destino_y_admin_ve_todas(client, llaves):
     crear_stock(client, llaves, 3)
@@ -166,6 +172,7 @@ def test_cada_rol_ve_solo_su_destino_y_admin_ve_todas(client, llaves):
 
 # ---------- 401 (criterio 9) ----------
 
+
 @pytest.mark.parametrize("hdrs", [{}, {"X-API-Key": "llave-invalida"}, {"X-API-Key": ""}])
 def test_sin_llave_o_invalida_responde_401(client, llaves, hdrs):
     crear_stock(client, llaves, 1)
@@ -179,11 +186,18 @@ def test_sin_llave_o_invalida_responde_401(client, llaves, hdrs):
 
 # ---------- 422 (criterio 8) ----------
 
+
 @pytest.mark.parametrize(
     "params",
     [
-        {"pagina": 0}, {"pagina": -1}, {"pagina": "abc"}, {"pagina": 1.5},
-        {"tamano": 0}, {"tamano": 101}, {"tamano": "abc"}, {"tamano": 2.5},
+        {"pagina": 0},
+        {"pagina": -1},
+        {"pagina": "abc"},
+        {"pagina": 1.5},
+        {"tamano": 0},
+        {"tamano": 101},
+        {"tamano": "abc"},
+        {"tamano": 2.5},
     ],
 )
 def test_parametros_invalidos_responden_422(client, llaves, params):
@@ -200,6 +214,7 @@ def test_limites_validos_responden_200(client, llaves, params):
 
 
 # ---------- 500 (criterio 10) ----------
+
 
 def test_falla_tecnica_responde_500_sin_datos_parciales(app, llaves):
     from fastapi.testclient import TestClient
@@ -219,6 +234,7 @@ def test_falla_tecnica_responde_500_sin_datos_parciales(app, llaves):
 
 
 # ---------- tiempo de respuesta (criterio 4) ----------
+
 
 def test_100_notificaciones_responden_en_menos_de_2_segundos(client, llaves):
     crear_stock(client, llaves, 100)
