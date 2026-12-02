@@ -51,7 +51,7 @@ with Session(engine) as session, session.begin():  # una transacción por notifi
 | 4 | Cada ciclo del planificador (5 min) corre la tarea `entregas`: toma con bloqueo las notificaciones publicadas, sin entregar, con menos de 3 intentos y próximo intento vencido, en orden de registro, y llama a `entregar` con el mismo id |
 | 6 | `SIN_CALLBACK` no toca la fila: su próximo intento sigue vencido y el ciclo la retoma hasta que el destino registre o reactive un callback |
 | 7 | Una ya entregada no se vuelve a tomar ni a enviar |
-| 8 | `POST /notificaciones` no espera la entrega |
+| 8 | `POST /notificaciones` no espera la entrega: la API toma la fila antes de publicar, así el worker, aunque reciba el mensaje antes del commit, espera a que quede publicada |
 
 - `NotificacionRepository.tomar_pendiente_entrega(ahora, excluir)` devuelve el id de la siguiente
   pendiente con `FOR UPDATE SKIP LOCKED`. El ciclo la usa con `excluir` para no repetir en una

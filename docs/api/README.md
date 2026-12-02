@@ -5,7 +5,7 @@ Para los equipos de **Inventario** y **Fabricación** (y cualquiera que integre 
 - Contrato: [`openapi.json`](openapi.json) (OpenAPI 3.1). Se genera del código y una prueba falla si
   queda desactualizado: `uv run python -m scripts.exportar_openapi`.
 - Documentación interactiva: `/docs` (Swagger UI) y `/redoc` en el servidor.
-- Versión actual del contrato: **0.3.1**.
+- Versión actual del contrato: **0.6.0**.
 
 Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `openapi-generator`.
 
@@ -39,7 +39,7 @@ Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `opena
 
 ## Webhook de entrega (HU-NOT-17, Sprint 3)
 
-Notificaciones hará un `POST` a la URL que su equipo registre, con los headers
+Notificaciones hace un `POST` a la URL que su equipo registre, con los headers
 `X-Notification-Id`, `X-Timestamp` y `X-Signature`, y espera hasta 10 s. Responda **cualquier 2xx**
 para confirmar; si no, se reintenta a los 5 minutos hasta 3 veces. La entrega es *al menos una vez*:
 ignore las repetidas con `X-Notification-Id`.
@@ -71,8 +71,9 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 | `POST /notificaciones` con `CONDICION_URGENTE` (llave de fabricacion) | HU-NOT-05 | Disponible |
 | Publicación en la cola del destino | HU-NOT-03 | Disponible (interna: no cambia la respuesta) |
 | `POST /notificaciones/ciclo` (solo administración) | HU-NOT-02, HU-NOT-03 | Disponible |
-| Webhook de entrega | HU-NOT-17 | Contrato publicado; entrega en el Sprint 3 |
-| `GET /notificaciones/estado`, filtros, detalle y marcar leída | HU-NOT-07 a 10 | Sprints 2 y 3 |
+| Webhook de entrega | HU-NOT-17 | Disponible desde 0.6.0 |
+| `GET /notificaciones/estado` con paginación y filtros | HU-NOT-07, HU-NOT-08 | Disponible desde 0.6.0 |
+| Detalle de una notificación y marcarla como leída | HU-NOT-09, HU-NOT-10 | Sprint 3 |
 | `POST /notificaciones/destinatarios` | HU-NOT-13 | Disponible |
 | `PUT`, `GET` y `PATCH /notificaciones/callbacks` (URL de entrega y su secreto) | HU-NOT-16 | Disponible |
 | Consultar y editar destinatarios | HU-NOT-14 y 15 | Sprint 4 |

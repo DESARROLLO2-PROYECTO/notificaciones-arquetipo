@@ -35,6 +35,7 @@ coverage.xml
 
 # Llaves del demo (scripts/demo)
 .demo.env
+.demo-aislado.env
 
 # Copias de respaldo del .env (traen secretos); solo .env.example se versiona
 .env-*
