@@ -89,6 +89,8 @@ class DestinatarioRepository(Protocol):
 @dataclass(frozen=True)
 class Notificacion:
     tipo: str
+    equipo_emisor_id: int
+    equipo_destino_id: int 
     id: UUID = field(default_factory=uuid4)
     creada_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     intentos_publicacion: int = 0
@@ -99,12 +101,11 @@ class Notificacion:
     proximo_intento_entrega_at: datetime | None = None
     ultimo_error_entrega: str | None = None
     leida_at: datetime | None = None
-    equipo_emisor_id: int | None = None
-    equipo_destino_id: int | None = None
     payload: dict[str, Any] | list[str] | None = None
 
 
 MAX_INTENTOS_PUBLICACION = 3
+MAX_INTENTOS_ENTREGA = 3
 ESPERA_REINTENTO_PUBLICACION = timedelta(minutes=1)  # las nuevas las publica su propia solicitud
 ESPERA_PRIMERA_ENTREGA = timedelta(minutes=5)
 
@@ -128,6 +129,39 @@ class NotificacionRepository(Protocol):
         """
         ...
 
+    def listar(
+        self,
+        equipo_destino_id: int | None,
+        pagina: int,
+        tamano: int,
+    ) -> tuple[list[Notificacion], int]:
+        """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
+        ...
+
+"""
+Clases de item y listado para retorno paginado y filtrado de notificaciones
+"""
+
+@dataclass(frozen=True)
+class ItemNotificacion:
+    id: UUID
+    tipo: str
+    destino: str
+    mensaje: str
+    fecha_registro: datetime
+    estado: str
+    leida: bool
+    datos: dict[str, Any]  # campos propios del tipo (productoId, umbral, ...)
+
+
+@dataclass(frozen=True)
+class ListadoNotificaciones:
+    items: list[ItemNotificacion]
+    pagina: int
+    tamano: int
+    total_paginas: int
+    total: int
+    mensaje: str | None = None
 
 """
 Listado ENUM de motivos válidos para la resolución de la alerta
