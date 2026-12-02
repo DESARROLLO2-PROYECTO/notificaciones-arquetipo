@@ -18,7 +18,12 @@ from functools import lru_cache
 from typing import Any
 
 import aio_pika
-from aio_pika.abc import AbstractRobustChannel, AbstractRobustConnection
+from aio_pika.abc import (
+    AbstractRobustChannel,
+    AbstractRobustConnection,
+    AbstractRobustExchange,
+    AbstractRobustQueue,
+)
 from aio_pika.exceptions import CONNECTION_EXCEPTIONS
 
 from app.config import get_settings
@@ -41,6 +46,18 @@ _ERRORES_BROKER = (
 
 def nombre_cola(destino: str) -> str:
     return f"notif.{destino}"
+
+
+async def declarar_topologia(
+    canal: AbstractRobustChannel, destinos: Sequence[str] = DESTINOS
+) -> tuple[AbstractRobustExchange, dict[str, AbstractRobustQueue]]:
+    """Declara el exchange y una cola enlazada por destino; es idempotente."""
+    exchange = await canal.declare_exchange(EXCHANGE, aio_pika.ExchangeType.DIRECT, durable=True)
+    colas = {}
+    for destino in destinos:
+        colas[destino] = await canal.declare_queue(nombre_cola(destino), durable=True)
+        await colas[destino].bind(exchange, routing_key=destino)
+    return exchange, colas
 
 
 def construir_mensaje(mensaje: MensajeNotificacion) -> aio_pika.Message:
@@ -142,12 +159,7 @@ class PublicadorAmqp:
                 return self._exchange
             self._conexion = await aio_pika.connect_robust(self._url, timeout=self._timeout_s)
             self._canal = await self._conexion.channel()  # con confirmaciones de publicación
-            self._exchange = await self._canal.declare_exchange(
-                EXCHANGE, aio_pika.ExchangeType.DIRECT, durable=True
-            )
-            for destino in self._destinos:
-                cola = await self._canal.declare_queue(nombre_cola(destino), durable=True)
-                await cola.bind(self._exchange, routing_key=destino)
+            self._exchange, _ = await declarar_topologia(self._canal, self._destinos)
             return self._exchange
 
     async def _cerrar(self) -> None:
