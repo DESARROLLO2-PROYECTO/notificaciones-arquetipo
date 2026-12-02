@@ -40,6 +40,9 @@ class FakeApiKeyRepo:
             return False
         self.inactivas.add(id)
         return True
+    
+    def listar(self):
+        return list(self.registros.values())
 
 
 @pytest.mark.parametrize("rol", ROLES)
@@ -93,3 +96,16 @@ def test_limite_por_rol_y_rotacion_sin_invalidar_la_otra_llave():
 def test_desactivar_inexistente():
     with pytest.raises(NoEncontrado, match="API Key no encontrada"):
         ApiKeyService(FakeApiKeyRepo()).desactivar(999)
+
+def test_listar_devuelve_lo_que_entrega_el_repositorio():
+    repo = FakeApiKeyRepo()
+    servicio = ApiKeyService(repo)
+    servicio.generar("inventario")
+    servicio.generar("fabricacion")
+
+    assert servicio.listar() == repo.listar()
+    assert len(servicio.listar()) == 2
+
+
+def test_listar_sin_llaves_devuelve_lista_vacia():
+    assert ApiKeyService(FakeApiKeyRepo()).listar() == []
