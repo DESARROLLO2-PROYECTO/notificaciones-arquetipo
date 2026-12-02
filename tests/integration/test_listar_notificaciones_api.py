@@ -10,7 +10,7 @@ from app.infrastructure.models import Notificacion
 
 URL = "/notificaciones/estado"
 MSG_422 = "Solicitud inválida: verifique los parámetros enviados"
-MSG_500 = "Error interno, intente de nuevo"
+MSG_500 = "No fue posible consultar las notificaciones, intente de nuevo"
 
 
 def headers(llaves, rol):

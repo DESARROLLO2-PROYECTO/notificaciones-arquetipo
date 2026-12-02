@@ -9,6 +9,7 @@ from app.api.deps import ServicioNotificacionesDep
 from app.api.schemas import (
     CicloResponse,
     CrearNotificacionBody,
+    ErrorResponse,
     ItemNotificacionResponse,
     ListadoNotificacionesResponse,
     MensajeResponse,
@@ -18,6 +19,8 @@ from app.api.schemas import (
 from app.domain.autenticacion_service import Identidad
 from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
+
+MENSAJE_ERROR_CONSULTA = "No fue posible consultar las notificaciones, intente de nuevo"
 
 router = APIRouter(prefix="/notificaciones")
 
@@ -256,7 +259,8 @@ def ejecutar_ciclo(
                 }
             },
         },
-        **respuestas(401, 422, 500),
+        **respuestas(401, 422),
+        500: {"model": ErrorResponse, "description": MENSAJE_ERROR_CONSULTA},
     },
 )
 def listar_notificaciones(

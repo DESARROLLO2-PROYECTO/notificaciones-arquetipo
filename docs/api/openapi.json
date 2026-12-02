@@ -1896,15 +1896,12 @@
           "500": {
             "content": {
               "application/json": {
-                "example": {
-                  "mensaje": "Error interno, intente de nuevo"
-                },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             },
-            "description": "Falla interna; no se guardó nada a medias"
+            "description": "No fue posible consultar las notificaciones, intente de nuevo"
           }
         },
         "security": [
