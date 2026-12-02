@@ -201,6 +201,9 @@ class ServicioNotificaciones:
         try:
             with self._uow_factory() as uow:
                 logs: list[str] = []
+                # El worker puede recibir el mensaje antes del commit: si tomara él la fila,
+                # esta transacción esperaría a que termine la entrega (HU-NOT-17, criterio 8).
+                uow.notificaciones.bloquear(id)
                 self._publicar(uow, id, tipo, destino, logs)
                 uow.commit()
             for linea in logs:

@@ -25,7 +25,15 @@ class Entorno(Protocol):
 
     def sql(self, consulta: str) -> list[list[str]]: ...
 
-    def registros(self) -> str: ...
+    def registros(self, servicio: str = "api") -> str: ...
+
+    def corre(self, servicio: str) -> bool: ...
+
+    def parar(self, servicio: str) -> bool: ...
+
+    def iniciar(self, servicio: str) -> bool:
+        """Arranca el servicio y espera a que esté listo."""
+        ...
 
     def parar_bd(self) -> bool: ...
 
@@ -37,7 +45,7 @@ class DockerLocal:
         self._raiz = raiz
         self._servicio = servicio
         self._base = base
-        self.disponible = self._corre(servicio)
+        self.disponible = self.corre(servicio)
 
     def _compose(
         self, *args: str, entrada: str | None = None, espera_s: float = 60
@@ -48,9 +56,9 @@ class DockerLocal:
             check=False, timeout=espera_s,
         )  # fmt: skip
 
-    def _corre(self, servicio: str) -> bool:
+    def corre(self, servicio: str) -> bool:
         try:
-            r = self._compose("ps", "-q", servicio, espera_s=15)
+            r = self._compose("ps", "-q", "--status", "running", servicio, espera_s=15)
         except (OSError, subprocess.TimeoutExpired):
             return False
         return r.returncode == 0 and bool(r.stdout.strip())
@@ -72,9 +80,19 @@ class DockerLocal:
             raise RuntimeError(f"La consulta falló: {r.stderr.strip()[:200]}")
         return [linea.split("|") for linea in r.stdout.splitlines() if linea]
 
-    def registros(self) -> str:
-        r = self._compose("logs", "--no-color", "--tail", "2000", self._servicio)
+    def registros(self, servicio: str = "api") -> str:
+        r = self._compose("logs", "--no-color", "--tail", "3000", servicio)
         return r.stdout + r.stderr
+
+    def parar(self, servicio: str) -> bool:
+        return self._compose("stop", servicio).returncode == 0
+
+    def iniciar(self, servicio: str) -> bool:
+        # --profile worker: el worker es opcional en el compose local.
+        r = self._compose(
+            "--profile", "worker", "up", "-d", "--wait", "--no-recreate", servicio, espera_s=180
+        )
+        return r.returncode == 0
 
     def parar_bd(self) -> bool:
         return self._compose("stop", self._base).returncode == 0

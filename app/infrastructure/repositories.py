@@ -304,6 +304,9 @@ class NotificacionRepo:
         r = self._s.get(m.Notificacion, id)
         return None if r is None else _notificacion_a_dominio(r)
 
+    def bloquear(self, id: UUID) -> None:
+        self._s.execute(select(m.Notificacion.id).where(m.Notificacion.id == id).with_for_update())
+
     def marcar_publicada(self, id: UUID, ahora: datetime) -> None:
         self._s.execute(
             update(m.Notificacion)

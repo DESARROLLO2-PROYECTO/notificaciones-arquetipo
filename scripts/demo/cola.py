@@ -59,6 +59,10 @@ class Escucha:
                 if not self.reabrir(max(1.0, limite - time.monotonic())):
                     return None
 
+    def veces(self, destino: str, notificacion_id: str) -> int:
+        """Cuántas copias de esa notificación se han leído de la cola."""
+        return sum(m.get("id") == notificacion_id for m in self._vistos[destino])
+
     def reabrir(self, espera_s: float = 40.0) -> bool:
         """Vuelve a suscribirse (p. ej. tras reiniciar el broker). Reintenta hasta `espera_s`."""
         limite = time.monotonic() + espera_s

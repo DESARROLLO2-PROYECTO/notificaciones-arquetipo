@@ -1,0 +1,8 @@
+# Solo para la demo aislada (scripts/demo/aislado.py): usa los valores de ejemplo y no lee el .env.
+services:
+  api:
+    env_file: !override [.env.example]
+  worker:
+    env_file: !override [.env.example]
+  planificador:
+    env_file: !override [.env.example]

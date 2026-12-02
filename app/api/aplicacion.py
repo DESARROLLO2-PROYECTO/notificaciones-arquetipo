@@ -135,6 +135,8 @@ def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
         mensaje = MENSAJE_ERROR_CALLBACK
     elif ruta_path == "/notificaciones":
         mensaje = "No fue posible registrar la notificación, intente de nuevo"
+    elif ruta_path == "/notificaciones/estado":
+        mensaje = notificaciones.MENSAJE_ERROR_CONSULTA
     else:
         mensaje = "Error interno, intente de nuevo"
     return JSONResponse({"mensaje": mensaje}, status_code=500)

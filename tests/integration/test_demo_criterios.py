@@ -48,11 +48,21 @@ class EntornoEnProceso:
         return f"docker compose exec -T api python -m {' '.join(args)}"
 
     def sql(self, consulta):
-        with self._postgres.connect() as c:
-            return [[_como_psql(v) for v in fila] for fila in c.execute(text(consulta)).all()]
+        with self._postgres.begin() as c:
+            r = c.execute(text(consulta))
+            return [[_como_psql(v) for v in fila] for fila in r.all()] if r.returns_rows else []
 
-    def registros(self):
+    def registros(self, servicio="api"):
         return self._registros()
+
+    def corre(self, servicio):
+        return False
+
+    def parar(self, servicio):
+        return False
+
+    def iniciar(self, servicio):
+        return False
 
     def parar_bd(self):
         return False
@@ -90,7 +100,9 @@ def entorno(postgres, monkeypatch, caplog):
         yield cliente, EntornoEnProceso(postgres, lambda: caplog.text)
     with postgres.begin() as c:  # que la demo no deje datos a las pruebas que migran hacia atrás
         c.execute(text("UPDATE api_keys SET activa = false"))
-        c.execute(text("TRUNCATE alertas, notificaciones"))
+        c.execute(
+            text("TRUNCATE alertas, notificaciones, callbacks, destinatario_tipos, destinatarios")
+        )
     get_settings.cache_clear()
     get_engine.cache_clear()
 

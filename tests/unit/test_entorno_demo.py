@@ -122,7 +122,7 @@ def test_sin_llaves_la_demo_por_criterios_pide_prepararlas(monkeypatch, tmp_path
         monkeypatch.delenv(variable, raising=False)
     lineas: list[str] = []
 
-    codigo = criterios.main(["--hu", "01"], escribir=lineas.append)
+    codigo = criterios.main(["--hu", "01", "--en-mi-stack"], escribir=lineas.append)
 
     assert codigo == 2 and "--preparar" in "\n".join(lineas)
 
@@ -144,7 +144,9 @@ def test_preparar_sin_docker_en_la_demo_por_criterios(monkeypatch, tmp_path: Pat
     monkeypatch.setenv("PATH", "")
     lineas: list[str] = []
 
-    assert criterios.main(["--hu", "11", "--preparar"], escribir=lineas.append) == 2
+    assert (
+        criterios.main(["--hu", "11", "--en-mi-stack", "--preparar"], escribir=lineas.append) == 2
+    )
 
 
 def test_hu_11_sin_el_compose_local_explica_que_falta(monkeypatch, tmp_path: Path):
