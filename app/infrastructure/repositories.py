@@ -367,6 +367,7 @@ class NotificacionRepo:
         ).all()
 
         return [_notificacion_a_dominio(r) for r in filas], total
+
     def obtener_para_entrega(self, id: UUID) -> puertos.Notificacion | None:
         r = self._s.scalar(
             select(m.Notificacion)

@@ -183,6 +183,20 @@ class NotificacionRepository(Protocol):
         """
         ...
 
+    def obtener_para_entrega(self, id: UUID) -> Notificacion | None:
+        """Como `obtener`, pero deja la fila bloqueada hasta terminar la transacción."""
+        ...
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        """Fija entregada_at y quita el próximo intento."""
+        ...
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        """Suma un intento de forma atómica, guarda el error y devuelve el total."""
+        ...
+
     def listar(
         self,
         equipo_destino_id: int | None,
@@ -218,19 +232,6 @@ class ListadoNotificaciones:
     total_paginas: int
     total: int
     mensaje: str | None = None
-    def obtener_para_entrega(self, id: UUID) -> Notificacion | None:
-        """Como `obtener`, pero deja la fila bloqueada hasta terminar la transacción."""
-        ...
-
-    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
-        """Fija entregada_at y quita el próximo intento."""
-        ...
-
-    def registrar_fallo_entrega(
-        self, id: UUID, error: str, proximo_intento_at: datetime | None
-    ) -> int:
-        """Suma un intento de forma atómica, guarda el error y devuelve el total."""
-        ...
 
 
 """

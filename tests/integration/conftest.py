@@ -101,6 +101,8 @@ def llaves(client):
         with transaccion() as session:
             resultado[rol] = ApiKeyService(ApiKeyRepo(session)).generar(rol).llave
     return resultado
+
+
 @pytest.fixture(autouse=True)
 def respuestas_cumplen_el_contrato(monkeypatch):
     """Toda respuesta de la API en estas pruebas debe cumplir `docs/api/openapi.json`."""
