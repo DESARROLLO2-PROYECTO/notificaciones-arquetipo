@@ -54,6 +54,9 @@ class FakeNotificacionRepo:
     def obtener(self, id: UUID) -> puertos.Notificacion | None:
         return self._uow.notificaciones_guardadas.get(id)
 
+    def bloquear(self, id: UUID) -> None:
+        self._uow.bloqueadas.append(id)
+
     def marcar_publicada(self, id: UUID, ahora: datetime) -> None:
         guardada = self._uow.notificaciones_guardadas[id]
         self._uow.notificaciones_guardadas[id] = replace(
@@ -152,6 +155,7 @@ class FakeUnitOfWork:
         self._pendientes_notificaciones: dict[UUID, puertos.Notificacion] = {}
         self._pendientes_alertas: list[puertos.Alerta] = []
 
+        self.bloqueadas: list[UUID] = []
         self.commits = 0
         self.rollbacks = 0
         self.alerta_concurrente_al_hacer_commit: puertos.Alerta | None = None
@@ -767,6 +771,20 @@ def _envejecer(uow: FakeUnitOfWork, id: UUID, minutos: int) -> None:
     uow.notificaciones_guardadas[id] = replace(
         n, creada_at=datetime.now(UTC) - timedelta(minutes=minutos)
     )
+
+
+def test_toma_la_fila_antes_de_publicar(uow: FakeUnitOfWork):
+    """El worker recibe el mensaje antes del commit: la fila debe estar tomada por la API."""
+    tomadas: list[bool] = []
+
+    class PublicadorQueMira(FakePublicador):
+        def publicar(self, mensaje: puertos.MensajeNotificacion) -> None:
+            tomadas.append(mensaje.notificacion_id in uow.bloqueadas)
+            super().publicar(mensaje)
+
+    _registrar(ServicioNotificaciones(lambda: uow, PublicadorQueMira()))
+
+    assert tomadas == [True]
 
 
 def test_registrar_nueva_publica_y_marca_publicada(uow: FakeUnitOfWork, caplog):

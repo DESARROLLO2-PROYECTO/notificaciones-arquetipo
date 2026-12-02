@@ -10,10 +10,16 @@ from sqlalchemy.orm import Session
 
 from app.domain.entrega_service import ResultadoEntrega, ServicioEntregas
 from app.domain.errores import ErrorEntrega
+from app.domain.notificacion_service import ServicioNotificaciones
 from app.domain.puertos import Notificacion
 from app.infrastructure.models import Equipo
 from app.infrastructure.models import Notificacion as NotificacionFila
-from app.infrastructure.repositories import CallbackRepo, EquipoRepo, NotificacionRepo
+from app.infrastructure.repositories import (
+    CallbackRepo,
+    EquipoRepo,
+    NotificacionRepo,
+    SqlAlchemyUnitOfWork,
+)
 
 AHORA = datetime(2026, 12, 2, 15, 0, 0, tzinfo=UTC)
 URL = "https://inventario.example.com/hook"
@@ -341,3 +347,44 @@ def test_el_ciclo_sigue_con_las_demas_si_una_falla_de_forma_inesperada(base, des
     assert reintentar_entregas() == 1
     assert fila(base, primera).intentos_entrega == 0
     assert fila(base, segunda).entregada_at is not None
+
+
+def test_el_registro_no_espera_la_entrega_aunque_el_worker_se_adelante(base):
+    """Criterio 8: el worker recibe el mensaje antes de que la API confirme la publicación."""
+    with Session(base) as session, session.begin():
+        inventario = equipo_id(session, "inventario")
+        CallbackRepo(session).crear(inventario, URL, "s" * 40, AHORA)
+    responder = Event()
+
+    class DestinoLento(Destino):
+        def enviar(self, url, cuerpo, cabeceras, timeout_s):
+            responder.wait(5)
+            return super().enviar(url, cuerpo, cabeceras, timeout_s)
+
+    destino = DestinoLento()
+    hilos = []
+
+    class PublicadorConWorkerRapido:
+        def publicar(self, mensaje):
+            hilos.append(Thread(target=entregar, args=(base, mensaje.notificacion_id, destino)))
+            hilos[0].start()
+            hilos[0].join(0.5)  # le da tiempo de buscar la fila antes del commit
+
+    servicio = ServicioNotificaciones(
+        lambda: SqlAlchemyUnitOfWork(lambda: Session(base)), PublicadorConWorkerRapido()
+    )
+    antes = datetime.now(UTC)
+
+    resultado = servicio.registrar_notificacion(
+        tipo_codigo="STOCK_BAJO_INSUMO",
+        evento="DETECTADA",
+        datos={"tipo": "STOCK_BAJO_INSUMO", "evento": "DETECTADA", **DATOS},
+        equipo_emisor_id=inventario,
+    )
+    tardo = datetime.now(UTC) - antes
+    responder.set()
+    hilos[0].join(10)
+
+    assert tardo < timedelta(seconds=3)
+    assert len(destino.recibidos) == 1
+    assert fila(base, resultado.notificacion_id).entregada_at is not None
