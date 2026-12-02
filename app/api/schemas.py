@@ -329,3 +329,33 @@ class ErrorCampo(BaseModel):
 class ErrorValidacionResponse(BaseModel):
     mensaje: str
     errores: list[ErrorCampo]
+
+
+class ItemNotificacionResponse(BaseModel):
+    id: UUID
+    tipo: str
+    destino: str
+    mensaje: str
+    fechaRegistro: datetime
+    estado: str
+    leida: bool
+    # stock bajo
+    productoId: str | None = None
+    nombre: str | None = None
+    stockActual: int | None = None
+    stockMinimo: int | None = None
+    # condición urgente
+    codigoCondicion: str | None = None
+    descripcion: str | None = None
+    # acumulación de pedidos
+    cantidadPedidos: int | None = None
+    umbral: int | None = None
+
+
+class ListadoNotificacionesResponse(BaseModel):
+    items: list[ItemNotificacionResponse]
+    pagina: int
+    tamano: int
+    totalPaginas: int
+    total: int
+    mensaje: str | None = None

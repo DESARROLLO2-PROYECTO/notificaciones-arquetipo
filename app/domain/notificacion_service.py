@@ -1,9 +1,8 @@
-"""Caso de uso de Equipo. Sin FastAPI ni SQLAlchemy."""
-
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
 
@@ -14,7 +13,11 @@ from app.domain.errores import (
     NoAutorizado,
     TipoNotificacionInvalido,
 )
-from app.domain.puertos import MAX_INTENTOS_PUBLICACION, MensajeNotificacion, ResolucionAlerta
+from app.domain.puertos import (
+    MAX_INTENTOS_PUBLICACION,
+    MensajeNotificacion,
+    ResolucionAlerta,
+)
 
 logger = logging.getLogger("notificaciones")
 
@@ -109,7 +112,7 @@ class ServicioNotificaciones:
         evento: str,
         tipo_codigo: str,
         datos: dict[str, Any],
-        equipo_emisor_id: int | None,
+        equipo_emisor_id: int,
     ) -> ResultadoRegistro:
         with self._uow_factory() as uow:
             tipo_notif = uow.tipos.obtener_por_codigo(tipo_codigo)
@@ -348,3 +351,96 @@ class ServicioNotificaciones:
             return "desconocido"
         equipo = uow.equipos.obtener(equipo_destino_id)
         return equipo.nombre if equipo is not None else "desconocido"
+
+    def listar_estado(
+        self,
+        equipo_destino_id: int | None,  # None = API Key de administración
+        pagina: int = 1,
+        tamano: int = 20,
+    ) -> puertos.ListadoNotificaciones:
+        with self._uow_factory() as uow:
+            notificaciones, total = uow.notificaciones.listar(equipo_destino_id, pagina, tamano)
+            nombres_equipo: dict[int, str] = {}
+            for id_ in {n.equipo_destino_id for n in notificaciones}:
+                equipo = uow.equipos.obtener(id_)
+                if equipo is None:
+                    raise ValueError(f"Equipo destino {id_} no existe")
+                nombres_equipo[id_] = equipo.nombre
+
+            items = [_a_item(n, nombres_equipo[n.equipo_destino_id]) for n in notificaciones]
+        return puertos.ListadoNotificaciones(
+            items=items,
+            pagina=pagina,
+            tamano=tamano,
+            total_paginas=ceil(total / tamano),  # 0 cuando total == 0
+            total=total,
+            mensaje="No hay notificaciones registradas" if total == 0 else None,
+        )
+
+
+def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
+    if not isinstance(n.payload, dict):
+        raise ValueError(f"Payload inválido en notificación {n.id}")
+    return puertos.ItemNotificacion(
+        id=n.id,
+        tipo=n.tipo,
+        destino=destino,
+        mensaje=_construir_mensaje(n.tipo, n.payload),
+        fecha_registro=n.creada_at.astimezone(UTC),
+        estado=calcular_estado(n),
+        leida=n.leida_at is not None,
+        datos=_datos_por_tipo(n.tipo, n.payload),
+    )
+
+
+def calcular_estado(n: puertos.Notificacion) -> str:
+    if n.entregada_at is not None:
+        return "entregada"
+    if n.publicada_at is not None:
+        if n.intentos_entrega >= puertos.MAX_INTENTOS_ENTREGA:
+            return "entrega_fallida"
+        return "publicada"
+    if n.intentos_publicacion >= puertos.MAX_INTENTOS_PUBLICACION:
+        return "publicacion_fallida"
+    return "pendiente_publicacion"
+
+
+def _datos_por_tipo(tipo: str, p: dict[str, Any]) -> dict[str, Any]:
+    match tipo:
+        case "STOCK_BAJO_INSUMO" | "STOCK_BAJO_PRODUCTO":
+            return {k: p[k] for k in ("productoId", "nombre", "stockActual", "stockMinimo")}
+        case "CONDICION_URGENTE":
+            return {k: p[k] for k in ("codigoCondicion", "descripcion")}
+        case "ACUMULACION_PEDIDOS":
+            return {k: p[k] for k in ("cantidadPedidos", "umbral")}
+        case _:
+            raise ValueError(f"Tipo desconocido: {tipo}")
+
+
+MAX_LONGITUD_MENSAJE = 200
+
+
+def _construir_mensaje(tipo: str, p: dict[str, Any]) -> str:
+    match tipo:
+        case "STOCK_BAJO_INSUMO":
+            mensaje = (
+                f"Stock bajo del insumo {p['nombre']}: "
+                f"{p['stockActual']} unidades (mínimo {p['stockMinimo']})"
+            )
+        case "STOCK_BAJO_PRODUCTO":
+            mensaje = (
+                f"Stock bajo del producto {p['nombre']}: "
+                f"{p['stockActual']} unidades (mínimo {p['stockMinimo']})"
+            )
+        case "CONDICION_URGENTE":
+            mensaje = f"Condición urgente {p['codigoCondicion']}: {p['descripcion']}"
+        case "ACUMULACION_PEDIDOS":
+            mensaje = (
+                f"Acumulación de pedidos: {p['cantidadPedidos']} pendientes (umbral {p['umbral']})"
+            )
+        case _:
+            raise ValueError(f"Tipo desconocido: {tipo}")
+
+    if len(mensaje) > MAX_LONGITUD_MENSAJE:
+        mensaje = mensaje[: MAX_LONGITUD_MENSAJE - 1] + "…"
+    return mensaje
