@@ -1,6 +1,6 @@
 """Repository/DAO: implementa los puertos de app/domain/puertos.py con SQLAlchemy."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 from types import TracebackType
 from uuid import UUID
@@ -341,6 +341,31 @@ class NotificacionRepo:
             .with_for_update(skip_locked=True)
         ).all()
         return [_notificacion_a_dominio(r) for r in filas]
+
+    def tomar_pendiente_entrega(
+        self, ahora: datetime, excluir: Collection[UUID] = ()
+    ) -> UUID | None:
+        # SKIP LOCKED: un worker y el ciclo a la vez nunca toman la misma notificación.
+        return self._s.scalar(
+            select(m.Notificacion.id)
+            .where(
+                m.Notificacion.publicada_at.is_not(None),
+                m.Notificacion.entregada_at.is_(None),
+                m.Notificacion.intentos_entrega < puertos.MAX_INTENTOS_ENTREGA,
+                m.Notificacion.proximo_intento_entrega_at <= ahora,
+                m.Notificacion.id.not_in(excluir),
+                # Sin callback activo no hay a quién entregar: no ocupan el lote del ciclo.
+                select(m.Callback.id)
+                .where(
+                    m.Callback.equipo_id == m.Notificacion.equipo_destino_id,
+                    m.Callback.activo.is_(True),
+                )
+                .exists(),
+            )
+            .order_by(m.Notificacion.creada_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
 
     def obtener_para_entrega(self, id: UUID) -> puertos.Notificacion | None:
         r = self._s.scalar(

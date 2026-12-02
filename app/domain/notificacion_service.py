@@ -49,10 +49,14 @@ class ResultadoRegistro:
 
 class ServicioNotificaciones:
     def __init__(
-        self, uow_factory: Callable[[], puertos.UnitOfWork], publicador: puertos.Publicador
+        self,
+        uow_factory: Callable[[], puertos.UnitOfWork],
+        publicador: puertos.Publicador,
+        reintentar_entregas: Callable[[], int] | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._publicador = publicador
+        self._reintentar_entregas = reintentar_entregas
 
     def registrar_notificacion(
         self,
@@ -280,10 +284,13 @@ class ServicioNotificaciones:
         return resumen, errores
 
     def _tareas_ciclo(self) -> tuple[tuple[str, Callable[[], int]], ...]:
-        return (
+        tareas = (
             ("alertas", self._limpiar_alertas),
             ("publicaciones", self._reintentar_publicaciones),
         )
+        if self._reintentar_entregas is None:
+            return tareas
+        return (*tareas, ("entregas", self._reintentar_entregas))
 
     def _limpiar_alertas(self) -> int:
         with self._uow_factory() as uow:

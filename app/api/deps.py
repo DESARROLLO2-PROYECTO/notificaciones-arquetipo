@@ -15,6 +15,7 @@ from app.domain.puertos import MensajeNotificacion, ResolutorDns
 from app.infrastructure.broker import obtener_publicador
 from app.infrastructure.db import get_engine, transaccion
 from app.infrastructure.dns import ResolutorDnsSistema
+from app.infrastructure.entregas import reintentar_entregas
 from app.infrastructure.repositories import (
     ApiKeyRepo,
     CallbackRepo,
@@ -77,7 +78,9 @@ class _PublicadorPerezoso:
 
 def get_servicio_notificaciones() -> ServicioNotificaciones:
     return ServicioNotificaciones(
-        lambda: SqlAlchemyUnitOfWork(lambda: Session(get_engine())), _PublicadorPerezoso()
+        lambda: SqlAlchemyUnitOfWork(lambda: Session(get_engine())),
+        _PublicadorPerezoso(),
+        reintentar_entregas,
     )
 
 
