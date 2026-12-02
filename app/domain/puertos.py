@@ -63,7 +63,7 @@ class TipoNotificacion:
     ttl_alerta_min: int
     activo: bool
     codigo: str
-    equipo_emisor_id: int 
+    equipo_emisor_id: int
     equipo_destino_id: int
     schema: dict[str, Any] | list[str] | None = None
 
