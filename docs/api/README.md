@@ -14,11 +14,11 @@ Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `opena
 1. **Pida su llave** al equipo de Notificaciones. Llega por un canal privado y se muestra una sola
    vez. Su rol (`inventario` o `fabricacion`) define qué tipos puede emitir.
 2. **Envíe eventos** a `POST /notificaciones` con el header `X-API-Key`. En producción la dirección
-   es `https://13-59-144-83.sslip.io` (HTTPS; el puerto 8090 no está abierto hacia afuera). Para
+   es `https://3-147-227-180.sslip.io` (HTTPS; el puerto 8090 no está abierto hacia afuera). Para
    probar en su máquina, `http://localhost:8090`:
 
    ```bash
-   curl -X POST https://13-59-144-83.sslip.io/notificaciones \
+   curl -X POST https://3-147-227-180.sslip.io/notificaciones \
      -H "X-API-Key: $LLAVE" -H "Content-Type: application/json" \
      -d '{"tipo":"STOCK_BAJO_INSUMO","evento":"DETECTADA","productoId":"INS-001",
           "nombre":"Acero inoxidable 304","stockActual":4,"stockMinimo":10}'
@@ -73,7 +73,9 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 | `POST /notificaciones/ciclo` (solo administración) | HU-NOT-02, HU-NOT-03 | Disponible |
 | Webhook de entrega | HU-NOT-17 | Contrato publicado; entrega en el Sprint 3 |
 | `GET /notificaciones/estado`, filtros, detalle y marcar leída | HU-NOT-07 a 10 | Sprints 2 y 3 |
-| Destinatarios y URL del callback | HU-NOT-13 a 16 | Sprints 2 y 3 |
+| `POST /notificaciones/destinatarios` | HU-NOT-13 | Disponible |
+| `PUT`, `GET` y `PATCH /notificaciones/callbacks` (URL de entrega y su secreto) | HU-NOT-16 | Disponible |
+| Consultar y editar destinatarios | HU-NOT-14 y 15 | Sprint 4 |
 
 ## Cómo se versiona
 
@@ -87,4 +89,6 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 
 Use `respuestas(401, 403, 422, 500)` de `app/api/contrato.py`, ponga `summary`, `description` y
 `tags`, describa los campos con `Field(description=...)` y agregue ejemplos. `tests/unit/test_openapi.py`
-falla si falta algo.
+falla si falta algo. Además, todas las pruebas de integración validan cada respuesta (código y cuerpo)
+contra `docs/api/openapi.json` (`tests/integration/contrato.py`): si el endpoint responde algo que no
+declaró, la prueba falla.

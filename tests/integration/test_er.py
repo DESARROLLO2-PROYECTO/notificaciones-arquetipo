@@ -1,7 +1,7 @@
 """El esquema real coincide con el ER del DAS (docs: 04 Modelo entidad-relación).
 
-Cubre las tablas ya implementadas. Las de envíos de correo y callbacks se
-agregan a este archivo cuando llegue su historia (HU-NOT-04 y HU-NOT-16).
+Cubre las tablas ya implementadas. La de envíos de correo se agrega a este archivo
+cuando llegue su historia (HU-NOT-04).
 """
 
 import pytest
@@ -44,6 +44,14 @@ ER: dict[str, dict[str, tuple[str, bool]]] = {
     "destinatario_tipos": {
         "destinatario_id": ("INTEGER", True),
         "tipo_codigo": ("VARCHAR", True),
+    },
+    "callbacks": {
+        "id": ("INTEGER", True),
+        "equipo_id": ("INTEGER", True),
+        "url": ("TEXT", True),
+        "secreto": ("VARCHAR", True),
+        "activo": ("BOOLEAN", True),
+        "actualizado_at": ("TIMESTAMP", True),
     },
     "notificaciones": {
         "id": ("UUID", True),
@@ -92,6 +100,15 @@ def test_indices_de_notificaciones_del_er(postgres):
     assert indices["ix_notificaciones_creada_at"] == ["creada_at"]
     assert indices["ix_notificaciones_tipo"] == ["tipo"]
     assert indices["ix_notificaciones_equipo_destino_id"] == ["equipo_destino_id"]
+
+
+def test_callbacks_un_callback_por_equipo_y_secreto_de_hasta_128(postgres):
+    inspector = inspect(postgres)
+    unicas = {tuple(u["column_names"]) for u in inspector.get_unique_constraints("callbacks")}
+    secreto = next(c for c in inspector.get_columns("callbacks") if c["name"] == "secreto")
+
+    assert ("equipo_id",) in unicas
+    assert secreto["type"].length == 128
 
 
 def test_alertas_una_por_notificacion_y_una_activa_por_tipo_y_clave(postgres):

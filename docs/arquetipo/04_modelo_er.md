@@ -8,9 +8,9 @@ El esquema de PostgreSQL sigue el diagrama «04 Modelo entidad-relación» del D
 |---|---|---|
 | `equipos`, `api_keys` | Implementadas | HU-NOT-11 y 12 |
 | `tipos_notificacion`, `notificaciones`, `alertas` | Implementadas | HU-NOT-01, 02, 03 y 05 |
-| `destinatarios`, `destinatario_tipos` | Pendientes | HU-NOT-13 a 15 |
+| `destinatarios`, `destinatario_tipos` | Implementadas | HU-NOT-13 (14 y 15 consultan y editan) |
 | `envios_correo` | Pendiente | HU-NOT-04 |
-| `callbacks` | Pendiente | HU-NOT-16 y 17 |
+| `callbacks` | Implementada | HU-NOT-16 (HU-NOT-17 la usa para entregar) |
 
 Las tablas pendientes deben crearse **con los nombres y columnas exactos del diagrama**, y cada
 una agrega su bloque a `ER` en `test_er.py`.
@@ -27,6 +27,9 @@ una agrega su bloque a `ER` en `test_er.py`.
 - **Índices de `notificaciones`:** `creada_at`, `tipo` y `equipo_destino_id`, para el listado
   paginado de HU-NOT-07 (el DAS promete 2 s). Si esa consulta lo necesita, un índice compuesto
   `(equipo_destino_id, creada_at)` se agrega en su migración.
+- **`callbacks.secreto` en claro:** el DAS lo pide así porque HU-NOT-17 necesita el secreto para firmar
+  cada entrega (HMAC). Solo se muestra al registrar el callback o al regenerarlo, y no sale en logs.
+  Hay un callback por equipo (`equipo_id` único); desactivado equivale a no tenerlo.
 - **`entregada_at`:** existe y la usará HU-NOT-17 para el estado `entregada`.
 
 ## Al agregar migraciones en paralelo

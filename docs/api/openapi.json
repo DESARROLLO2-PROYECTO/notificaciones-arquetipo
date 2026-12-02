@@ -1,6 +1,102 @@
 {
   "components": {
     "schemas": {
+      "CallbackGuardadoResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "secreto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Secreto para verificar la firma de las entregas. Solo aparece al registrar el callback o al regenerarlo: guárdelo, no se vuelve a mostrar",
+            "title": "Secreto"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "mensaje"
+        ],
+        "title": "CallbackGuardadoResponse",
+        "type": "object"
+      },
+      "CallbackResponse": {
+        "properties": {
+          "activo": {
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "actualizadoAt": {
+            "description": "Última modificación, en UTC ISO 8601",
+            "format": "date-time",
+            "title": "Actualizadoat",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "activo",
+          "actualizadoAt"
+        ],
+        "title": "CallbackResponse",
+        "type": "object"
+      },
+      "CambiarEstadoCallbackRequest": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "activo": false
+          },
+          {
+            "activo": true
+          }
+        ],
+        "properties": {
+          "activo": {
+            "description": "Falso deja de entregar sin borrar el callback; verdadero lo reactiva",
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "rol": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). Con cualquier otra llave no se acepta y se usa el rol de la llave.",
+            "title": "Rol"
+          }
+        },
+        "required": [
+          "activo"
+        ],
+        "title": "CambiarEstadoCallbackRequest",
+        "type": "object"
+      },
       "CicloResponse": {
         "properties": {
           "alertasCerradas": {
@@ -284,6 +380,51 @@
         "title": "EventoNotificacion",
         "type": "string"
       },
+      "GuardarCallbackRequest": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "url": "https://inventario.example.com/notificaciones"
+          },
+          {
+            "regenerarSecreto": true,
+            "url": "https://inventario.example.com/hook"
+          }
+        ],
+        "properties": {
+          "regenerarSecreto": {
+            "default": false,
+            "description": "Verdadero genera un secreto nuevo e invalida el anterior",
+            "title": "Regenerarsecreto",
+            "type": "boolean"
+          },
+          "rol": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). Con cualquier otra llave no se acepta y se usa el rol de la llave.",
+            "title": "Rol"
+          },
+          "url": {
+            "description": "Dirección https pública donde Notificaciones entrega las notificaciones",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "GuardarCallbackRequest",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -295,6 +436,186 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ItemNotificacionResponse": {
+        "properties": {
+          "cantidadPedidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidadpedidos"
+          },
+          "codigoCondicion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigocondicion"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "destino": {
+            "title": "Destino",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "fechaRegistro": {
+            "format": "date-time",
+            "title": "Fecharegistro",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leida": {
+            "title": "Leida",
+            "type": "boolean"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "productoId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productoid"
+          },
+          "stockActual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockactual"
+          },
+          "stockMinimo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockminimo"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umbral"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "destino",
+          "mensaje",
+          "fechaRegistro",
+          "estado",
+          "leida"
+        ],
+        "title": "ItemNotificacionResponse",
+        "type": "object"
+      },
+      "ListadoNotificacionesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNotificacionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mensaje": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensaje"
+          },
+          "pagina": {
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "tamano": {
+            "title": "Tamano",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPaginas": {
+            "title": "Totalpaginas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pagina",
+          "tamano",
+          "totalPaginas",
+          "total"
+        ],
+        "title": "ListadoNotificacionesResponse",
         "type": "object"
       },
       "MensajeResponse": {
@@ -542,7 +863,7 @@
     },
     "description": "Módulo de **Notificaciones** del software de fabricación de Cutit Saws. Inventario y Fabricación\nle reportan eventos (por ejemplo, stock bajo) y el módulo los registra, evita duplicados, los\npublica en una cola interna y los entrega al equipo destino.\n\n## Autenticación\n\nToda solicitud (excepto `/health` y esta documentación) lleva la llave del equipo en el header\n`X-API-Key`. Cada llave tiene un rol (`inventario`, `fabricacion` o `notificaciones`) y solo puede\nemitir los tipos de su rol. Una llave enviada en la URL o en el cuerpo se ignora. Las llaves las\nentrega Notificaciones por un canal privado y se guardan solo como hash.\n\n## Convenciones\n\n- JSON en `camelCase`; fechas en UTC con formato ISO 8601.\n- Un evento `DETECTADA` repetido mientras la alerta sigue activa **no** crea otra notificación:\n  responde `200` con el id existente y `duplicada: true`. Es seguro reintentar.\n- Errores: `401` y `403` responden `{\"mensaje\": \"Acceso denegado\"}`; `422` lista los campos con\n  problema; `500` no expone detalles internos.\n- Los mensajes de error no cambian entre versiones menores: puede comparar contra ellos.\n\n## Entrega al equipo destino\n\nCada notificación se publica en una cola interna y se entrega por **webhook** a la URL que el\nequipo registre (ver `webhooks` y HU-NOT-16/17). Desde el Sprint 3 las entregas llevan firma\nHMAC; el receptor debe ignorar las repetidas usando `X-Notification-Id`.",
     "title": "API de Notificaciones",
-    "version": "0.4.0"
+    "version": "0.5.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -585,6 +906,13 @@
             "description": "Llave ausente, vacía, inválida o desactivada"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Ya existe un equipo con ese nombre"
           },
           "422": {
@@ -673,6 +1001,13 @@
             "description": "Llave ausente, vacía, inválida o desactivada"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Equipo no encontrado"
           },
           "422": {
@@ -904,6 +1239,271 @@
         ]
       }
     },
+    "/notificaciones/callbacks": {
+      "get": {
+        "description": "Devuelve la URL, si está activo y cuándo se actualizó. Nunca devuelve el secreto.",
+        "operationId": "consultarCallback",
+        "parameters": [
+          {
+            "description": "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). Con cualquier otra llave se ignora.",
+            "in": "query",
+            "name": "rol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). Con cualquier otra llave se ignora.",
+              "title": "Rol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "El equipo no tiene un callback registrado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible procesar el callback, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar el callback del equipo",
+        "tags": [
+          "notificaciones"
+        ]
+      },
+      "patch": {
+        "description": "Desactivarlo no lo borra: deja de recibir entregas y sus notificaciones siguen consultables. Al reactivarlo se entregan las que quedaron pendientes.",
+        "operationId": "cambiarEstadoCallback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarEstadoCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "El equipo no tiene un callback registrado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible procesar el callback, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Activar o desactivar el callback del equipo",
+        "tags": [
+          "notificaciones"
+        ]
+      },
+      "put": {
+        "description": "Cada equipo tiene un solo callback: la dirección https pública donde Notificaciones le entrega las notificaciones con un POST firmado (HU-NOT-17). La primera vez responde 201 con un secreto, que se muestra **una sola vez**; el equipo lo usa para verificar la firma. Si ya había callback, actualiza la URL y conserva el secreto, salvo que se envíe `regenerarSecreto` en verdadero. La llave de administración debe indicar el `rol` del equipo.",
+        "operationId": "guardarCallback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardarCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackGuardadoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackGuardadoResponse"
+                }
+              }
+            },
+            "description": "Callback registrado"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "La URL del callback no es válida: debe ser una dirección https pública"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible procesar el callback, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Registrar o actualizar la URL del callback del equipo",
+        "tags": [
+          "notificaciones"
+        ]
+      }
+    },
     "/notificaciones/ciclo": {
       "post": {
         "description": "Corre las tareas periódicas: cierra con motivo EXPIRACION las alertas vencidas y publica en el broker las notificaciones pendientes (menos de 3 intentos, de más de 1 minuto) por orden de creación. Solo la API Key del rol `notificaciones`; pensado para invocarse de forma externa y periódica. Ciclos simultáneos nunca procesan la misma alerta dos veces.",
@@ -1067,6 +1667,140 @@
           "notificaciones"
         ]
       }
+    },
+    "/notificaciones/estado": {
+      "get": {
+        "description": "Devuelve las notificaciones cuyo destino corresponde al rol de la API Key, de la más reciente a la más antigua. La llave de administración ve todas; las demás solo ven las de su propio destino.\n\nPaginado con `pagina` (entero ≥ 1, por defecto 1) y `tamano` (entero de 1 a 100, por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al consultar, y los datos propios de su tipo.\n\nLa consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, `totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas».",
+        "operationId": "listarNotificaciones",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tamano",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Tamano",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conNotificaciones": {
+                    "summary": "Página con notificaciones",
+                    "value": {
+                      "items": [
+                        {
+                          "destino": "inventario",
+                          "estado": "publicada",
+                          "fechaRegistro": "2026-12-01T15:30:00Z",
+                          "id": "0b6f1c7e-5f4e-4d62-9c1a-3f6d0f2f9a11",
+                          "leida": false,
+                          "mensaje": "Stock bajo del insumo Acero inoxidable 304: 4 unidades (mínimo 10)",
+                          "nombre": "Acero inoxidable 304",
+                          "productoId": "INS-001",
+                          "stockActual": 4,
+                          "stockMinimo": 10,
+                          "tipo": "STOCK_BAJO_INSUMO"
+                        }
+                      ],
+                      "pagina": 1,
+                      "tamano": 20,
+                      "total": 1,
+                      "totalPaginas": 1
+                    }
+                  },
+                  "sinNotificaciones": {
+                    "summary": "Sin notificaciones para el rol",
+                    "value": {
+                      "items": [],
+                      "mensaje": "No hay notificaciones registradas",
+                      "pagina": 1,
+                      "tamano": 20,
+                      "total": 0,
+                      "totalPaginas": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ListadoNotificacionesResponse"
+                }
+              }
+            },
+            "description": "Página de notificaciones (o listado vacío)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Error interno, intente de nuevo"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Falla interna; no se guardó nada a medias"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar el listado de notificaciones",
+        "tags": [
+          "notificaciones"
+        ]
+      }
     }
   },
   "servers": [
@@ -1076,7 +1810,7 @@
     },
     {
       "description": "Producción (EC2, HTTPS)",
-      "url": "https://13-59-144-83.sslip.io"
+      "url": "https://3-147-227-180.sslip.io"
     }
   ],
   "tags": [

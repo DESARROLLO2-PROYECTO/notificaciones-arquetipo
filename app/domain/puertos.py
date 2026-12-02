@@ -1,5 +1,6 @@
 """Entidades y puertos del dominio. La infraestructura los implementa."""
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -19,6 +20,8 @@ class EquipoRepository(Protocol):
     def crear(self, equipo: Equipo) -> Equipo: ...
 
     def obtener(self, id: int) -> Equipo | None: ...
+
+    def obtener_por_nombre(self, nombre: str) -> Equipo | None: ...
 
 
 @dataclass(frozen=True)
@@ -63,8 +66,8 @@ class TipoNotificacion:
     ttl_alerta_min: int
     activo: bool
     codigo: str
-    equipo_emisor_id: int | None = None
-    equipo_destino_id: int | None = None
+    equipo_emisor_id: int
+    equipo_destino_id: int
     schema: dict[str, Any] | list[str] | None = None
 
 
@@ -87,8 +90,59 @@ class DestinatarioRepository(Protocol):
 
 
 @dataclass(frozen=True)
+class Callback:
+    """URL donde un equipo recibe sus notificaciones; hay uno por equipo."""
+
+    id: int
+    equipo_id: int
+    url: str
+    secreto: str = field(repr=False)  # en claro: HU-NOT-17 lo necesita para firmar cada entrega
+    activo: bool
+    actualizado_at: datetime
+
+
+class CallbackRepository(Protocol):
+    def obtener_por_equipo(self, equipo_id: int, bloquear: bool = False) -> Callback | None:
+        """Con bloquear, la fila queda bloqueada hasta terminar la transacción."""
+        ...
+
+    def crear(self, equipo_id: int, url: str, secreto: str, ahora: datetime) -> Callback | None:
+        """Devuelve None si el equipo ya tenía callback (por ejemplo, una solicitud simultánea)."""
+        ...
+
+    def actualizar(
+        self,
+        equipo_id: int,
+        ahora: datetime,
+        *,
+        url: str | None = None,
+        secreto: str | None = None,
+        activo: bool | None = None,
+    ) -> Callback:
+        """Cambia solo lo indicado y deja `ahora` como fecha de actualización."""
+        ...
+
+
+class ClienteWebhook(Protocol):
+    def enviar(self, url: str, cuerpo: bytes, cabeceras: dict[str, str], timeout_s: float) -> int:
+        """Hace el POST y devuelve el código HTTP, sin leer el cuerpo de la respuesta.
+
+        Lanza ErrorEntrega si el destino no responde a tiempo o no se puede conectar.
+        """
+        ...
+
+
+class ResolutorDns(Protocol):
+    def resolver(self, nombre: str) -> list[str]:
+        """Direcciones IP de un nombre de equipo; lanza OSError si no resuelve."""
+        ...
+
+
+@dataclass(frozen=True)
 class Notificacion:
     tipo: str
+    equipo_emisor_id: int
+    equipo_destino_id: int
     id: UUID = field(default_factory=uuid4)
     creada_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     intentos_publicacion: int = 0
@@ -99,14 +153,16 @@ class Notificacion:
     proximo_intento_entrega_at: datetime | None = None
     ultimo_error_entrega: str | None = None
     leida_at: datetime | None = None
-    equipo_emisor_id: int | None = None
-    equipo_destino_id: int | None = None
     payload: dict[str, Any] | list[str] | None = None
 
 
 MAX_INTENTOS_PUBLICACION = 3
+MAX_INTENTOS_ENTREGA = 3
 ESPERA_REINTENTO_PUBLICACION = timedelta(minutes=1)  # las nuevas las publica su propia solicitud
 ESPERA_PRIMERA_ENTREGA = timedelta(minutes=5)
+MAX_INTENTOS_ENTREGA = 3  # contando el primero
+ESPERA_REINTENTO_ENTREGA = timedelta(minutes=5)
+TIMEOUT_ENTREGA_S = 10.0
 
 
 class NotificacionRepository(Protocol):
@@ -127,6 +183,67 @@ class NotificacionRepository(Protocol):
         Bloquea las filas hasta terminar la transacción y se salta las ya bloqueadas.
         """
         ...
+
+    def tomar_pendiente_entrega(
+        self, ahora: datetime, excluir: Collection[UUID] = ()
+    ) -> UUID | None:
+        """Publicada, sin entregar, con menos de 3 intentos, próximo intento vencido y destino con
+        callback activo; la más vieja.
+
+        Bloquea la fila hasta terminar la transacción y se salta las ya bloqueadas. `excluir`
+        evita volver a tomar en la misma pasada las ya procesadas.
+        """
+        ...
+
+    def obtener_para_entrega(self, id: UUID) -> Notificacion | None:
+        """Como `obtener`, pero deja la fila bloqueada hasta terminar la transacción."""
+        ...
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        """Fija entregada_at y quita el próximo intento."""
+        ...
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        """Suma un intento de forma atómica, guarda el error y devuelve el total."""
+        ...
+
+    def listar(
+        self,
+        equipo_destino_id: int | None,
+        pagina: int,
+        tamano: int,
+    ) -> tuple[list[Notificacion], int]:
+        """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
+        ...
+
+
+"""
+Clases de item y listado para retorno paginado y filtrado de notificaciones
+"""
+
+
+@dataclass(frozen=True)
+class ItemNotificacion:
+    id: UUID
+    tipo: str
+    destino: str
+    mensaje: str
+    fecha_registro: datetime
+    estado: str
+    leida: bool
+    datos: dict[str, Any]  # campos propios del tipo (productoId, umbral, ...)
+
+
+@dataclass(frozen=True)
+class ListadoNotificaciones:
+    items: list[ItemNotificacion]
+    pagina: int
+    tamano: int
+    total_paginas: int
+    total: int
+    mensaje: str | None = None
 
 
 """
