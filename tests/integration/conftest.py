@@ -3,6 +3,8 @@
 import os
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import inspect, text
 from testcontainers.community.postgres import PostgresContainer
 
 
@@ -62,3 +64,37 @@ def rabbitmq():
         )
     finally:
         contenedor.stop()
+
+# Catálogos que siembran las migraciones: no se vacían.
+CONSERVAR = {"alembic_version", "equipos", "tipos_notificacion"}
+
+
+@pytest.fixture
+def app(postgres):
+    from app.api.aplicacion import construir_app
+
+    return construir_app()
+
+
+@pytest.fixture
+def client(app, postgres):
+    tablas = [t for t in inspect(postgres).get_table_names() if t not in CONSERVAR]
+    if tablas:
+        lista = ", ".join(f'"{t}"' for t in tablas)
+        with postgres.begin() as conn:
+            conn.execute(text(f"TRUNCATE {lista} RESTART IDENTITY CASCADE"))
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def llaves(client):
+    from app.domain.api_key_service import ApiKeyService
+    from app.infrastructure.db import transaccion
+    from app.infrastructure.repositories import ApiKeyRepo
+
+    resultado = {}
+    for rol in ("inventario", "fabricacion", "notificaciones"):
+        with transaccion() as session:
+            resultado[rol] = ApiKeyService(ApiKeyRepo(session)).generar(rol).llave
+    return resultado

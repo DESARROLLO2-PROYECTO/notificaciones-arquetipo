@@ -244,7 +244,8 @@ def listar_notificaciones(
     pagina: Annotated[int, Query(ge=1)] = 1,
     tamano: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ListadoNotificacionesResponse:
-        listado = servicio.listar_estado(identidad.equipo_id, pagina, tamano)
+        destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+        listado = servicio.listar_estado(destino_id, pagina, tamano)
         return ListadoNotificacionesResponse(
             items=[
                 ItemNotificacionResponse(
