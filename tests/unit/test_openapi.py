@@ -41,7 +41,7 @@ def test_el_contrato_tiene_informacion_para_otros_equipos(contrato):
     assert contrato["info"]["contact"]["name"]
     assert [s["url"] for s in contrato["servers"]] == [
         "http://localhost:8090",
-        "https://13-59-144-83.sslip.io",
+        "https://3-147-227-180.sslip.io",
     ]
     assert {t["name"] for t in contrato["tags"]} >= {"notificaciones", "administración", "health"}
 

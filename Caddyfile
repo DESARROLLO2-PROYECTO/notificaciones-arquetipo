@@ -1,5 +1,5 @@
 # Proxy inverso con HTTPS automático (Let's Encrypt). Lo levanta docker-compose.prod.yml.
-# DOMINIO viene del .env: un nombre que apunte a la IP del servidor (p. ej. 13-59-144-83.sslip.io)
+# DOMINIO viene del .env: un nombre que apunte a la IP del servidor (p. ej. 3-147-227-180.sslip.io)
 # con los puertos 80 y 443 abiertos. Con DOMINIO=localhost usa un certificado local (pruebas).
 {$DOMINIO} {
 	encode zstd gzip

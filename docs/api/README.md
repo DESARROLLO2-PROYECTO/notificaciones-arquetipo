@@ -14,11 +14,11 @@ Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `opena
 1. **Pida su llave** al equipo de Notificaciones. Llega por un canal privado y se muestra una sola
    vez. Su rol (`inventario` o `fabricacion`) define qué tipos puede emitir.
 2. **Envíe eventos** a `POST /notificaciones` con el header `X-API-Key`. En producción la dirección
-   es `https://13-59-144-83.sslip.io` (HTTPS; el puerto 8090 no está abierto hacia afuera). Para
+   es `https://3-147-227-180.sslip.io` (HTTPS; el puerto 8090 no está abierto hacia afuera). Para
    probar en su máquina, `http://localhost:8090`:
 
    ```bash
-   curl -X POST https://13-59-144-83.sslip.io/notificaciones \
+   curl -X POST https://3-147-227-180.sslip.io/notificaciones \
      -H "X-API-Key: $LLAVE" -H "Content-Type: application/json" \
      -d '{"tipo":"STOCK_BAJO_INSUMO","evento":"DETECTADA","productoId":"INS-001",
           "nombre":"Acero inoxidable 304","stockActual":4,"stockMinimo":10}'
