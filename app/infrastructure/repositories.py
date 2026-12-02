@@ -342,6 +342,32 @@ class NotificacionRepo:
         ).all()
         return [_notificacion_a_dominio(r) for r in filas]
 
+    def listar(
+        self,
+        equipo_destino_id: int | None,
+        pagina: int,
+        tamano: int,
+    ) -> tuple[list[puertos.Notificacion], int]:
+        filtros = []
+        if equipo_destino_id is not None:  # None = API Key de administración
+            filtros.append(m.Notificacion.equipo_destino_id == equipo_destino_id)
+
+        total = (
+            self._s.scalar(select(func.count()).select_from(m.Notificacion).where(*filtros)) or 0
+        )
+
+        filas = self._s.scalars(
+            select(m.Notificacion)
+            .where(*filtros)
+            # id como desempate: sin él, filas con la misma creada_at pueden
+            # repetirse o saltarse entre páginas.
+            .order_by(m.Notificacion.creada_at.desc(), m.Notificacion.id.desc())
+            .offset((pagina - 1) * tamano)
+            .limit(tamano)
+        ).all()
+
+        return [_notificacion_a_dominio(r) for r in filas], total
+
     def obtener_para_entrega(self, id: UUID) -> puertos.Notificacion | None:
         r = self._s.scalar(
             select(m.Notificacion)

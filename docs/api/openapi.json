@@ -438,6 +438,186 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ItemNotificacionResponse": {
+        "properties": {
+          "cantidadPedidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidadpedidos"
+          },
+          "codigoCondicion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigocondicion"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "destino": {
+            "title": "Destino",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "fechaRegistro": {
+            "format": "date-time",
+            "title": "Fecharegistro",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leida": {
+            "title": "Leida",
+            "type": "boolean"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "productoId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productoid"
+          },
+          "stockActual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockactual"
+          },
+          "stockMinimo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockminimo"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umbral"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "destino",
+          "mensaje",
+          "fechaRegistro",
+          "estado",
+          "leida"
+        ],
+        "title": "ItemNotificacionResponse",
+        "type": "object"
+      },
+      "ListadoNotificacionesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNotificacionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mensaje": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensaje"
+          },
+          "pagina": {
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "tamano": {
+            "title": "Tamano",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPaginas": {
+            "title": "Totalpaginas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pagina",
+          "tamano",
+          "totalPaginas",
+          "total"
+        ],
+        "title": "ListadoNotificacionesResponse",
+        "type": "object"
+      },
       "MensajeResponse": {
         "properties": {
           "mensaje": {
@@ -1483,6 +1663,140 @@
           }
         ],
         "summary": "Registrar un destinatario de notificaciones",
+        "tags": [
+          "notificaciones"
+        ]
+      }
+    },
+    "/notificaciones/estado": {
+      "get": {
+        "description": "Devuelve las notificaciones cuyo destino corresponde al rol de la API Key, de la más reciente a la más antigua. La llave de administración ve todas; las demás solo ven las de su propio destino.\n\nPaginado con `pagina` (entero ≥ 1, por defecto 1) y `tamano` (entero de 1 a 100, por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al consultar, y los datos propios de su tipo.\n\nLa consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, `totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas».",
+        "operationId": "listarNotificaciones",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tamano",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Tamano",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conNotificaciones": {
+                    "summary": "Página con notificaciones",
+                    "value": {
+                      "items": [
+                        {
+                          "destino": "inventario",
+                          "estado": "publicada",
+                          "fechaRegistro": "2026-12-01T15:30:00Z",
+                          "id": "0b6f1c7e-5f4e-4d62-9c1a-3f6d0f2f9a11",
+                          "leida": false,
+                          "mensaje": "Stock bajo del insumo Acero inoxidable 304: 4 unidades (mínimo 10)",
+                          "nombre": "Acero inoxidable 304",
+                          "productoId": "INS-001",
+                          "stockActual": 4,
+                          "stockMinimo": 10,
+                          "tipo": "STOCK_BAJO_INSUMO"
+                        }
+                      ],
+                      "pagina": 1,
+                      "tamano": 20,
+                      "total": 1,
+                      "totalPaginas": 1
+                    }
+                  },
+                  "sinNotificaciones": {
+                    "summary": "Sin notificaciones para el rol",
+                    "value": {
+                      "items": [],
+                      "mensaje": "No hay notificaciones registradas",
+                      "pagina": 1,
+                      "tamano": 20,
+                      "total": 0,
+                      "totalPaginas": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ListadoNotificacionesResponse"
+                }
+              }
+            },
+            "description": "Página de notificaciones (o listado vacío)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Error interno, intente de nuevo"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Falla interna; no se guardó nada a medias"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar el listado de notificaciones",
         "tags": [
           "notificaciones"
         ]

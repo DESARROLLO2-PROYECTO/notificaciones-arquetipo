@@ -1,12 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.api.contrato import respuestas
 from app.api.deps import ServicioNotificacionesDep
 from app.api.schemas import (
     CicloResponse,
     CrearNotificacionBody,
+    ItemNotificacionResponse,
+    ListadoNotificacionesResponse,
     MensajeResponse,
     NotificacionCreadaResponse,
     NotificacionDuplicadaResponse,
@@ -163,4 +165,104 @@ def ejecutar_ciclo(
         alertas_cerradas=resumen.get("alertas", 0),
         publicadas=resumen.get("publicaciones", 0),
         errores=errores,
+    )
+
+
+@router.get(
+    "/estado",
+    status_code=status.HTTP_200_OK,
+    tags=["notificaciones"],
+    summary="Consultar el listado de notificaciones",
+    description=(
+        "Devuelve las notificaciones cuyo destino corresponde al rol de la API Key, de la "
+        "más reciente a la más antigua. La llave de administración ve todas; las demás solo "
+        "ven las de su propio destino.\n\n"
+        "Paginado con `pagina` (entero ≥ 1, por defecto 1) y `tamano` (entero de 1 a 100, "
+        "por defecto 20). Cada elemento incluye `estado` (pendiente_publicacion, "
+        "publicacion_fallida, publicada, entregada o entrega_fallida), que se calcula al "
+        "consultar, y los datos propios de su tipo.\n\n"
+        "La consulta no es en tiempo real: para ver notificaciones nuevas hay que volver a "
+        "llamar. Si no hay notificaciones para el rol, responde `200` con `items` vacío, "
+        "`totalPaginas` y `total` en 0 y el mensaje «No hay notificaciones registradas»."
+    ),
+    response_model=ListadoNotificacionesResponse,
+    response_model_exclude_none=True,
+    responses={
+        200: {
+            "description": "Página de notificaciones (o listado vacío)",
+            "content": {
+                "application/json": {
+                    "examples": {
+                        "conNotificaciones": {
+                            "summary": "Página con notificaciones",
+                            "value": {
+                                "items": [
+                                    {
+                                        "id": "0b6f1c7e-5f4e-4d62-9c1a-3f6d0f2f9a11",
+                                        "tipo": "STOCK_BAJO_INSUMO",
+                                        "destino": "inventario",
+                                        "mensaje": (
+                                            "Stock bajo del insumo Acero inoxidable 304: "
+                                            "4 unidades (mínimo 10)"
+                                        ),
+                                        "fechaRegistro": "2026-12-01T15:30:00Z",
+                                        "estado": "publicada",
+                                        "leida": False,
+                                        "productoId": "INS-001",
+                                        "nombre": "Acero inoxidable 304",
+                                        "stockActual": 4,
+                                        "stockMinimo": 10,
+                                    }
+                                ],
+                                "pagina": 1,
+                                "tamano": 20,
+                                "totalPaginas": 1,
+                                "total": 1,
+                            },
+                        },
+                        "sinNotificaciones": {
+                            "summary": "Sin notificaciones para el rol",
+                            "value": {
+                                "items": [],
+                                "pagina": 1,
+                                "tamano": 20,
+                                "totalPaginas": 0,
+                                "total": 0,
+                                "mensaje": "No hay notificaciones registradas",
+                            },
+                        },
+                    }
+                }
+            },
+        },
+        **respuestas(401, 422, 500),
+    },
+)
+def listar_notificaciones(
+    identidad: Annotated[Identidad, Depends(exigir_api_key)],
+    servicio: ServicioNotificacionesDep,
+    pagina: Annotated[int, Query(ge=1)] = 1,
+    tamano: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ListadoNotificacionesResponse:
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    listado = servicio.listar_estado(destino_id, pagina, tamano)
+    return ListadoNotificacionesResponse(
+        items=[
+            ItemNotificacionResponse(
+                id=i.id,
+                tipo=i.tipo,
+                destino=i.destino,
+                mensaje=i.mensaje,
+                fechaRegistro=i.fecha_registro,
+                estado=i.estado,
+                leida=i.leida,
+                **i.datos,
+            )
+            for i in listado.items
+        ],
+        pagina=listado.pagina,
+        tamano=listado.tamano,
+        totalPaginas=listado.total_paginas,
+        total=listado.total,
+        mensaje=listado.mensaje,
     )
