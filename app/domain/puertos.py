@@ -122,6 +122,15 @@ class CallbackRepository(Protocol):
         ...
 
 
+class ClienteWebhook(Protocol):
+    def enviar(self, url: str, cuerpo: bytes, cabeceras: dict[str, str], timeout_s: float) -> int:
+        """Hace el POST y devuelve el código HTTP, sin leer el cuerpo de la respuesta.
+
+        Lanza ErrorEntrega si el destino no responde a tiempo o no se puede conectar.
+        """
+        ...
+
+
 class ResolutorDns(Protocol):
     def resolver(self, nombre: str) -> list[str]:
         """Direcciones IP de un nombre de equipo; lanza OSError si no resuelve."""
@@ -149,6 +158,9 @@ class Notificacion:
 MAX_INTENTOS_PUBLICACION = 3
 ESPERA_REINTENTO_PUBLICACION = timedelta(minutes=1)  # las nuevas las publica su propia solicitud
 ESPERA_PRIMERA_ENTREGA = timedelta(minutes=5)
+MAX_INTENTOS_ENTREGA = 3  # contando el primero
+ESPERA_REINTENTO_ENTREGA = timedelta(minutes=5)
+TIMEOUT_ENTREGA_S = 10.0
 
 
 class NotificacionRepository(Protocol):
@@ -168,6 +180,20 @@ class NotificacionRepository(Protocol):
 
         Bloquea las filas hasta terminar la transacción y se salta las ya bloqueadas.
         """
+        ...
+
+    def obtener_para_entrega(self, id: UUID) -> Notificacion | None:
+        """Como `obtener`, pero deja la fila bloqueada hasta terminar la transacción."""
+        ...
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        """Fija entregada_at y quita el próximo intento."""
+        ...
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        """Suma un intento de forma atómica, guarda el error y devuelve el total."""
         ...
 
 

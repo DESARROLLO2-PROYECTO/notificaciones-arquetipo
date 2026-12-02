@@ -19,6 +19,10 @@ class ColaNoDisponible(ErrorDominio):
     """El broker no confirmó el mensaje: la notificación queda pendiente de publicación."""
 
 
+class ErrorEntrega(ErrorDominio):
+    """El destino no respondió: tiempo agotado o conexión imposible (sin cuerpo de respuesta)."""
+
+
 class NoAutorizado(ErrorDominio):
     """403"""
 

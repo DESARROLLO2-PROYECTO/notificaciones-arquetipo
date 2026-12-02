@@ -20,6 +20,20 @@ logger = logging.getLogger("notificaciones")
 
 _EVENTOS_RESOLUCION = ("REPUESTO", "RESUELTA")
 CLAVE_UNICA = "-"  # clave de la alerta de los tipos sin campo clave
+
+
+def armar_mensaje(tipo: str, datos: dict[str, Any]) -> str:
+    """Texto legible de una notificación (máx. 200 caracteres); se calcula, no se guarda."""
+    if tipo == "CONDICION_URGENTE":
+        texto = f"[{tipo}] {datos['codigoCondicion']}: {datos['descripcion']}"
+    else:
+        texto = (
+            f"[{tipo}] {datos['nombre']} ({datos['productoId']}): "
+            f"stock actual {datos['stockActual']}, mínimo {datos['stockMinimo']}"
+        )
+    return texto[:200]
+
+
 _LOTE_PUBLICACION = 50  # por ciclo; el resto espera al siguiente
 
 
@@ -297,14 +311,7 @@ class ServicioNotificaciones:
         return str(datos[tipo.campo_clave])
 
     def _armar_mensaje(self, tipo: str, datos: dict[str, Any]) -> str:
-        if tipo == "CONDICION_URGENTE":
-            texto = f"[{tipo}] {datos['codigoCondicion']}: {datos['descripcion']}"
-        else:
-            texto = (
-                f"[{tipo}] {datos['nombre']} ({datos['productoId']}): "
-                f"stock actual {datos['stockActual']}, mínimo {datos['stockMinimo']}"
-            )
-        return texto[:200]
+        return armar_mensaje(tipo, datos)
 
     def _log_resultado(self, res: ResultadoRegistro) -> None:
         logger.info(
