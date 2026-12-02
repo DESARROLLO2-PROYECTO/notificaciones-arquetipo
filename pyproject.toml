@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Arquetipo mínimo transaccional: Equipo (Desarrollo II)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "aio-pika>=10.2.3",
     "alembic>=1.20.1",
+    "email-validator>=2.3.0",
     "fastapi>=0.162.0",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.1",
@@ -21,6 +23,7 @@ dev = [
     "httpx>=0.28.1",
     "import-linter>=2.16",
     "mypy>=2.4.0",
+    "openapi-spec-validator>=0.9.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.3",
@@ -34,8 +37,13 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# El guion del demo es texto para leer en voz alta: se prefiere una frase por línea.
+"scripts/demo/principal.py" = ["E501"]
+"scripts/demo/criterios.py" = ["E501"]
+
 [tool.mypy]
-files = ["app"]
+files = ["app", "scripts"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
@@ -45,7 +53,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.coverage.run]
-source = ["app"]
+source = ["app", "scripts"]
 relative_files = true
 branch = true
 

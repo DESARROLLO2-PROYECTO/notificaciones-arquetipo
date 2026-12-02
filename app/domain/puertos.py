@@ -1,7 +1,11 @@
 """Entidades y puertos del dominio. La infraestructura los implementa."""
 
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from types import TracebackType
+from typing import Any, Protocol
+from uuid import UUID, uuid4
 
 
 @dataclass(frozen=True)
@@ -15,3 +19,228 @@ class EquipoRepository(Protocol):
     def crear(self, equipo: Equipo) -> Equipo: ...
 
     def obtener(self, id: int) -> Equipo | None: ...
+
+    def obtener_por_nombre(self, nombre: str) -> Equipo | None: ...
+
+
+@dataclass(frozen=True)
+class NuevaApiKey:
+    equipo_id: int
+    hash: str = field(repr=False)
+    creada_at: datetime
+
+
+@dataclass(frozen=True)
+class ResumenApiKey:
+    """Lo que se puede ver de una llave: nunca su valor, solo con qué identificarla."""
+
+    id: int
+    rol: str
+    prefijo: str  # primeros 8 caracteres de su hash
+    activa: bool
+    creada_at: datetime
+
+
+class ApiKeyRepository(Protocol):
+    def bloquear_equipo(self, rol: str) -> int:
+        """Bloquea el equipo hasta terminar la transacción de generación."""
+        ...
+
+    def contar_activas(self, equipo_id: int) -> int: ...
+
+    def crear(self, llave: NuevaApiKey) -> int: ...
+
+    def desactivar(self, id: int) -> bool:
+        """Devuelve False si no existe; desactivar otra vez es idempotente."""
+        ...
+
+    def listar(self) -> list[ResumenApiKey]: ...
+
+
+@dataclass(frozen=True)
+class TipoNotificacion:
+    """Define un tipo de notificación entre equipos."""
+
+    campo_clave: str | None  # sin clave, el tipo tiene una sola alerta
+    ttl_alerta_min: int
+    activo: bool
+    codigo: str
+    equipo_emisor_id: int | None = None
+    equipo_destino_id: int | None = None
+    schema: dict[str, Any] | list[str] | None = None
+
+
+class TipoNotificacionRepository(Protocol):
+    def crear(self, tipo_notificacion: TipoNotificacion) -> TipoNotificacion: ...
+    def obtener_por_codigo(self, codigo: str) -> TipoNotificacion | None: ...
+
+
+@dataclass(frozen=True)
+class NuevoDestinatario:
+    equipo_id: int
+    nombre: str
+    correo: str
+    tipos: tuple[str, ...]
+    creado_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+class DestinatarioRepository(Protocol):
+    def crear(self, destinatario: NuevoDestinatario) -> int: ...
+
+
+@dataclass(frozen=True)
+class Callback:
+    """URL donde un equipo recibe sus notificaciones; hay uno por equipo."""
+
+    id: int
+    equipo_id: int
+    url: str
+    secreto: str = field(repr=False)  # en claro: HU-NOT-17 lo necesita para firmar cada entrega
+    activo: bool
+    actualizado_at: datetime
+
+
+class CallbackRepository(Protocol):
+    def obtener_por_equipo(self, equipo_id: int, bloquear: bool = False) -> Callback | None:
+        """Con bloquear, la fila queda bloqueada hasta terminar la transacción."""
+        ...
+
+    def crear(self, equipo_id: int, url: str, secreto: str, ahora: datetime) -> Callback | None:
+        """Devuelve None si el equipo ya tenía callback (por ejemplo, una solicitud simultánea)."""
+        ...
+
+    def actualizar(
+        self,
+        equipo_id: int,
+        ahora: datetime,
+        *,
+        url: str | None = None,
+        secreto: str | None = None,
+        activo: bool | None = None,
+    ) -> Callback:
+        """Cambia solo lo indicado y deja `ahora` como fecha de actualización."""
+        ...
+
+
+class ResolutorDns(Protocol):
+    def resolver(self, nombre: str) -> list[str]:
+        """Direcciones IP de un nombre de equipo; lanza OSError si no resuelve."""
+        ...
+
+
+@dataclass(frozen=True)
+class Notificacion:
+    tipo: str
+    id: UUID = field(default_factory=uuid4)
+    creada_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    intentos_publicacion: int = 0
+    intentos_entrega: int = 0
+    publicada_at: datetime | None = None
+    entregada_at: datetime | None = None
+    ultimo_error_publicacion: str | None = None
+    proximo_intento_entrega_at: datetime | None = None
+    ultimo_error_entrega: str | None = None
+    leida_at: datetime | None = None
+    equipo_emisor_id: int | None = None
+    equipo_destino_id: int | None = None
+    payload: dict[str, Any] | list[str] | None = None
+
+
+MAX_INTENTOS_PUBLICACION = 3
+ESPERA_REINTENTO_PUBLICACION = timedelta(minutes=1)  # las nuevas las publica su propia solicitud
+ESPERA_PRIMERA_ENTREGA = timedelta(minutes=5)
+
+
+class NotificacionRepository(Protocol):
+    def crear(self, notificacion: Notificacion) -> Notificacion: ...
+    def obtener(self, id: UUID) -> Notificacion | None: ...
+
+    def marcar_publicada(self, id: UUID, ahora: datetime) -> None:
+        """Fija publicada_at y agenda el primer intento de entrega."""
+        ...
+
+    def registrar_fallo_publicacion(self, id: UUID, error: str) -> int:
+        """Suma un intento de forma atómica y devuelve el total."""
+        ...
+
+    def tomar_pendientes_publicacion(self, ahora: datetime, limite: int) -> list[Notificacion]:
+        """Sin publicar, con menos de 3 intentos y de más de 1 min, por orden de creación.
+
+        Bloquea las filas hasta terminar la transacción y se salta las ya bloqueadas.
+        """
+        ...
+
+
+"""
+Listado ENUM de motivos válidos para la resolución de la alerta
+"""
+
+
+class ResolucionAlerta(StrEnum):
+    EMISOR = "EMISOR"
+    EXPIRACION = "EXPIRACION"
+
+
+@dataclass(frozen=True)
+class Alerta:
+    tipo: str
+    clave: str
+    notificacion_id: UUID
+    creada_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    expira_at: datetime | None = None
+    motivo_resolucion: ResolucionAlerta | None = None
+    cerrada_at: datetime | None = None
+    id: int | None = None
+
+
+class AlertaRepository(Protocol):
+    def crear(self, alerta: Alerta) -> Alerta: ...
+    def obtener_activa(self, tipo: str, clave: str, ahora: datetime) -> Alerta | None: ...
+
+    def resolver(self, id: int, motivo: ResolucionAlerta, ahora: datetime) -> None: ...
+
+    def expirar_vencidas(
+        self, ahora: datetime, tipo: str | None = None, clave: str | None = None
+    ) -> list[Alerta]:
+        """Cierra con motivo EXPIRACION las vencidas en una sola sentencia atómica."""
+        ...
+
+
+"""
+Permite garantizar unicidad de transacción
+"""
+
+
+class UnitOfWork(Protocol):
+    equipos: EquipoRepository
+    tipos: TipoNotificacionRepository
+    notificaciones: NotificacionRepository
+    alertas: AlertaRepository
+
+    def __enter__(self) -> "UnitOfWork": ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None: ...
+    def commit(self) -> None: ...
+    def rollback(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class MensajeNotificacion:
+    """Lo único que viaja por la cola: el worker lee el resto desde la base de datos."""
+
+    notificacion_id: UUID
+    tipo: str
+    destino: str
+
+
+class Publicador(Protocol):
+    def publicar(self, mensaje: MensajeNotificacion) -> None:
+        """Publica el mensaje en la cola de su destino.
+
+        Lanza ColaNoDisponible si el broker no lo confirma.
+        """
+        ...

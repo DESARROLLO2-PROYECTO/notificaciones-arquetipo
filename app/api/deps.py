@@ -6,9 +6,23 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.domain.autenticacion_service import AutenticacionService
+from app.domain.callback_service import ServicioCallbacks
+from app.domain.destinatario_service import ServicioDestinatarios
 from app.domain.equipo_service import EquipoService
-from app.infrastructure.db import transaccion
-from app.infrastructure.repositories import EquipoRepo
+from app.domain.notificacion_service import ServicioNotificaciones
+from app.domain.puertos import MensajeNotificacion, ResolutorDns
+from app.infrastructure.broker import obtener_publicador
+from app.infrastructure.db import get_engine, transaccion
+from app.infrastructure.dns import ResolutorDnsSistema
+from app.infrastructure.repositories import (
+    ApiKeyRepo,
+    CallbackRepo,
+    DestinatarioRepo,
+    EquipoRepo,
+    SqlAlchemyUnitOfWork,
+    TipoNotificacionRepo,
+)
 
 
 def get_session() -> Iterator[Session]:
@@ -25,3 +39,46 @@ def get_equipos(session: SessionDep) -> EquipoService:
 
 
 ServicioDep = Annotated[EquipoService, Depends(get_equipos)]
+
+
+def get_autenticacion(session: SessionDep) -> AutenticacionService:
+    return AutenticacionService(ApiKeyRepo(session))
+
+
+AutenticacionDep = Annotated[AutenticacionService, Depends(get_autenticacion)]
+
+
+def get_destinatarios(session: SessionDep) -> ServicioDestinatarios:
+    return ServicioDestinatarios(DestinatarioRepo(session), TipoNotificacionRepo(session))
+
+
+ServicioDestinatariosDep = Annotated[ServicioDestinatarios, Depends(get_destinatarios)]
+
+
+def get_resolutor() -> ResolutorDns:
+    return ResolutorDnsSistema()
+
+
+def get_callbacks(
+    session: SessionDep, resolutor: Annotated[ResolutorDns, Depends(get_resolutor)]
+) -> ServicioCallbacks:
+    return ServicioCallbacks(CallbackRepo(session), EquipoRepo(session), resolutor)
+
+
+ServicioCallbacksDep = Annotated[ServicioCallbacks, Depends(get_callbacks)]
+
+
+class _PublicadorPerezoso:
+    """Resuelve el publicador al publicar: sin AMQP_URL la API arranca y queda pendiente."""
+
+    def publicar(self, mensaje: MensajeNotificacion) -> None:
+        obtener_publicador().publicar(mensaje)
+
+
+def get_servicio_notificaciones() -> ServicioNotificaciones:
+    return ServicioNotificaciones(
+        lambda: SqlAlchemyUnitOfWork(lambda: Session(get_engine())), _PublicadorPerezoso()
+    )
+
+
+ServicioNotificacionesDep = Annotated[ServicioNotificaciones, Depends(get_servicio_notificaciones)]

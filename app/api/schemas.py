@@ -1,8 +1,22 @@
 """Validator / DTO (Pydantic v2). JSON en camelCase."""
 
-from typing import Annotated
+import re
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from email_validator import validate_email
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    StrictBool,
+    StrictInt,
+    Tag,
+    field_validator,
+)
 from pydantic.alias_generators import to_camel
 
 
@@ -11,11 +25,307 @@ class _Base(BaseModel):
 
 
 class EquipoIn(_Base):
-    nombre: Annotated[str, Field(min_length=1, max_length=50, pattern=r"^[^\x00]+$")]
-    es_admin: StrictBool
+    nombre: Annotated[
+        str,
+        Field(min_length=1, max_length=50, pattern=r"^[^\x00]+$", description="Nombre único"),
+    ]
+    es_admin: StrictBool = Field(description="Verdadero solo para el equipo de administración")
 
 
 class EquipoOut(_Base):
-    id: int
+    id: int = Field(description="Identificador del equipo")
     nombre: str
     es_admin: bool
+
+
+class TipoStockBajo(StrEnum):
+    STOCK_BAJO_INSUMO = "STOCK_BAJO_INSUMO"
+    STOCK_BAJO_PRODUCTO = "STOCK_BAJO_PRODUCTO"
+
+
+class EventoNotificacion(StrEnum):
+    DETECTADA = "DETECTADA"
+    REPUESTO = "REPUESTO"
+    RESUELTA = "RESUELTA"
+
+
+# Permite validar la validez de un producto ID: SÓLO EN FORMATO
+
+_PATRON_PRODUCTO_ID = re.compile(r"^[A-Za-z0-9-]{1,50}$")
+
+
+class CrearNotificacionRequest(BaseModel):
+    """Evento de stock bajo. REPUESTO y RESUELTA llevan los mismos datos de la activación."""
+
+    model_config = ConfigDict(
+        extra="forbid",  # Rechaza campos desconocidos
+        json_schema_extra={
+            "examples": [
+                {
+                    "tipo": "STOCK_BAJO_INSUMO",
+                    "evento": "DETECTADA",
+                    "productoId": "INS-001",
+                    "nombre": "Acero inoxidable 304",
+                    "stockActual": 4,
+                    "stockMinimo": 10,
+                },
+                {
+                    "tipo": "STOCK_BAJO_INSUMO",
+                    "evento": "REPUESTO",
+                    "productoId": "INS-001",
+                    "nombre": "Acero inoxidable 304",
+                    "stockActual": 40,
+                    "stockMinimo": 10,
+                },
+            ]
+        },
+    )
+    tipo: TipoStockBajo = Field(
+        description=(
+            "STOCK_BAJO_INSUMO para materias primas y artículos de terceros; "
+            "STOCK_BAJO_PRODUCTO para cadenas y cuchillas"
+        )
+    )
+    evento: EventoNotificacion = Field(
+        default=EventoNotificacion.DETECTADA,
+        description="DETECTADA activa la alerta; REPUESTO o RESUELTA la resuelven",
+    )
+    productoId: StrictInt | str = Field(
+        description="Código del artículo: entero o texto de 1 a 50 (letras, números y guion)"
+    )
+    nombre: str = Field(min_length=1, max_length=100, description="Nombre del artículo")
+    stockActual: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = Field(
+        description="Existencia actual"
+    )
+    stockMinimo: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = Field(
+        description="Mínimo establecido"
+    )
+
+    @field_validator("productoId")
+    @classmethod
+    def validar_producto_id(cls, v: int | str) -> str:
+        # En Python bool es subclase de int; lo rechazamos explícitamente
+        if isinstance(v, bool):
+            raise ValueError("productoId debe ser entero o texto alfanumérico")
+        texto = str(v)
+        if not _PATRON_PRODUCTO_ID.fullmatch(texto):
+            raise ValueError(
+                "Debe tener entre 1 y 50 caracteres y contener solo letras, "
+                "números y guion, sin espacios"
+            )
+        return texto
+
+    @field_validator("nombre")
+    @classmethod
+    def validar_nombre_no_vacio(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("El nombre no puede estar vacío o contener solo espacios")
+        return v
+
+
+_TIPO_CU = "CONDICION_URGENTE"
+
+
+class CondicionUrgenteRequest(BaseModel):
+    """Condición urgente de Fabricación. REPUESTO y RESUELTA llevan los mismos datos."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "tipo": "CONDICION_URGENTE",
+                    "evento": "DETECTADA",
+                    "codigoCondicion": "LINEA-2-PARADA",
+                    "descripcion": "Línea 2 detenida por falla de motor",
+                },
+                {
+                    "tipo": "CONDICION_URGENTE",
+                    "evento": "RESUELTA",
+                    "codigoCondicion": "LINEA-2-PARADA",
+                    "descripcion": "Línea 2 detenida por falla de motor",
+                },
+            ]
+        },
+    )
+    tipo: Literal["CONDICION_URGENTE"] = Field(description="Solo la llave de fabricacion la emite")
+    evento: EventoNotificacion = Field(
+        default=EventoNotificacion.DETECTADA,
+        description="DETECTADA activa la alerta; REPUESTO o RESUELTA la resuelven",
+    )
+    codigoCondicion: Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{1,30}$")] = Field(
+        description="Código de la condición: 1 a 30 caracteres (letras, números y guion)"
+    )
+    descripcion: str = Field(min_length=1, max_length=100, description="Qué ocurre, hasta 100")
+
+    @field_validator("descripcion")
+    @classmethod
+    def validar_descripcion_no_vacia(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("La descripción no puede estar vacía o contener solo espacios")
+        return v
+
+
+def _tipo_cuerpo(v: Any) -> str:
+    # Todo lo que no es CONDICION_URGENTE cae en stock: conserva sus errores de siempre
+    es_cu = (v.get("tipo") if isinstance(v, dict) else getattr(v, "tipo", None)) == _TIPO_CU
+    return "condicion" if es_cu else "stock"
+
+
+CrearNotificacionBody = Annotated[
+    Annotated[CrearNotificacionRequest, Tag("stock")]
+    | Annotated[CondicionUrgenteRequest, Tag("condicion")],
+    Discriminator(_tipo_cuerpo),
+]
+
+
+MENSAJE_VALIDACION_DESTINATARIO = (
+    "Los datos enviados no cumplen las reglas establecidas. "
+    "Debe contener: correo, nombre y al menos un tipo de notificación"
+)
+
+
+class RegistrarDestinatarioRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "correo": "inventario@example.com",
+                    "nombre": "Operaciones de Inventario",
+                    "tipos": ["STOCK_BAJO_INSUMO", "STOCK_BAJO_PRODUCTO"],
+                },
+                {
+                    "correo": "fabricacion@example.com",
+                    "nombre": "Operaciones de Fabricación",
+                    "tipos": ["CONDICION_URGENTE"],
+                },
+            ]
+        },
+    )
+
+    correo: str = Field(
+        max_length=254, description="Dirección de correo", json_schema_extra={"format": "email"}
+    )
+    nombre: str = Field(
+        min_length=1, max_length=120, pattern=r"^[^\x00]+$", description="Nombre del destinatario"
+    )
+    tipos: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
+        min_length=1, description="Códigos de tipos del catálogo que recibirá por correo"
+    )
+
+    @field_validator("correo")
+    @classmethod
+    def validar_correo(cls, valor: str) -> str:
+        return validate_email(valor, check_deliverability=False).normalized
+
+    @field_validator("nombre")
+    @classmethod
+    def validar_nombre(cls, valor: str) -> str:
+        limpio = valor.strip()
+        if not limpio:
+            raise ValueError("El nombre no puede contener solo espacios")
+        return limpio
+
+
+class DestinatarioIdResponse(BaseModel):
+    id: int
+    mensaje: str
+
+
+MENSAJE_URL_CALLBACK = "La URL del callback no es válida: debe ser una dirección https pública"
+MENSAJE_ERROR_CALLBACK = "No fue posible procesar el callback, intente de nuevo"
+
+_DESCRIPCION_ROL_CALLBACK = (
+    "Solo con la llave de administración: equipo dueño del callback (inventario o fabricacion). "
+    "Con cualquier otra llave no se acepta y se usa el rol de la llave."
+)
+
+
+class GuardarCallbackRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {"url": "https://inventario.example.com/notificaciones"},
+                {"url": "https://inventario.example.com/hook", "regenerarSecreto": True},
+            ]
+        },
+    )
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Dirección https pública donde Notificaciones entrega las notificaciones",
+    )
+    regenerar_secreto: StrictBool = Field(
+        default=False, description="Verdadero genera un secreto nuevo e invalida el anterior"
+    )
+    rol: str | None = Field(default=None, max_length=50, description=_DESCRIPCION_ROL_CALLBACK)
+
+
+class CambiarEstadoCallbackRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"activo": False}, {"activo": True}]}
+    )
+    activo: StrictBool = Field(
+        description="Falso deja de entregar sin borrar el callback; verdadero lo reactiva"
+    )
+    rol: str | None = Field(default=None, max_length=50, description=_DESCRIPCION_ROL_CALLBACK)
+
+
+class CallbackGuardadoResponse(_Base):
+    id: int
+    url: str
+    secreto: str | None = Field(
+        default=None,
+        description=(
+            "Secreto para verificar la firma de las entregas. Solo aparece al registrar el "
+            "callback o al regenerarlo: guárdelo, no se vuelve a mostrar"
+        ),
+    )
+    mensaje: str
+
+
+class CallbackResponse(_Base):
+    url: str
+    activo: bool
+    actualizado_at: datetime = Field(description="Última modificación, en UTC ISO 8601")
+
+
+class NotificacionCreadaResponse(BaseModel):
+    id: UUID
+    mensaje: str
+
+
+class NotificacionDuplicadaResponse(BaseModel):
+    id: UUID
+    duplicada: bool = True
+    mensaje: str
+
+
+class MensajeResponse(BaseModel):
+    mensaje: str
+
+
+class CicloResponse(_Base):
+    alertas_cerradas: int = Field(description="Alertas vencidas cerradas con motivo EXPIRACION")
+    publicadas: int = Field(
+        description="Notificaciones pendientes que este ciclo publicó en la cola"
+    )
+    errores: list[str] = Field(description="Tareas del ciclo que fallaron; las demás continuaron")
+
+
+class ErrorResponse(BaseModel):
+    """Error sin detalle por campo: 401, 403, 404, 409 y 500."""
+
+    mensaje: str
+
+
+class ErrorCampo(BaseModel):
+    campo: str = Field(description="Campo del cuerpo o parámetro con el problema")
+    error: str
+
+
+class ErrorValidacionResponse(BaseModel):
+    mensaje: str
+    errores: list[ErrorCampo]

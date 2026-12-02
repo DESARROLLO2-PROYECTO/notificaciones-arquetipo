@@ -5,8 +5,12 @@
 Arquetipo mínimo de un servicio REST en FastAPI con capas estrictas `app/api` → `app/domain` ←
 `app/infrastructure`; la validación Pydantic (DTO) vive en `app/api/schemas.py`. El dominio define puertos
 (Protocols) y la infraestructura los implementa con SQLAlchemy 2 sobre PostgreSQL 16; una
-transacción por solicitud (commit al final, rollback ante error). Incluye un único flujo
-transaccional sobre la entidad `Equipo` (tabla `equipos` del ER del DAS) y ninguna HU.
+transacción por solicitud (commit al final, rollback ante error). Incluye el flujo
+transaccional de `Equipo` y HU-NOT-11: generación y desactivación de API Keys por consola.
+La autenticación de los endpoints corresponde a HU-NOT-12 y sigue pendiente.
+
+El alcance, las tareas técnicas y la demostración de HU-NOT-11 están en
+[`docs/sprint1/hu-not-11.md`](docs/sprint1/hu-not-11.md).
 
 ## 2. Prerrequisitos
 
@@ -34,6 +38,12 @@ curl -i http://localhost:8090/equipos/1
 El puerto publicado es el 8090 (`API_PORT` en `.env`); dentro del contenedor la API escucha en el 8000.
 Swagger en http://localhost:8090/docs. Errores: 404 (no existe), 409 (nombre repetido), 422 (datos inválidos).
 
+`docker compose` levanta también RabbitMQ para la cola de mensajes; ver [docs/sprint2/cola.md](docs/sprint2/cola.md).
+
+En producción (EC2) corren además un **planificador** (el ciclo cada 5 minutos) y **Caddy** (HTTPS): ver [docs/despliegue.md](docs/despliegue.md). En local, `docker compose --profile planificador up` agrega el planificador.
+
+Para mostrar el funcionamiento con equipos falsos: `uv run python -m scripts.demo --preparar` y luego `uv run python -m scripts.demo` (ver [docs/demo.md](docs/demo.md)).
+
 ## 4. Tests locales
 
 ```bash
@@ -42,12 +52,12 @@ uv run pytest                    # unitarios + integración
 uv run pytest tests/unit         # solo unitarios (sin BD ni Docker)
 ```
 
-La integración usa testcontainers con `postgres:16.15-alpine` y requiere Docker; sin él se omite en local, pero en CI el arranque fallido de Postgres rompe el build.
+La integración usa testcontainers con `postgres:16.15-alpine` y `rabbitmq:3.13.7-alpine` (propios, no el compose ni CloudAMQP) y requiere Docker; sin él esas pruebas se omiten en local, pero en CI rompen el build. Para ver por qué se omitieron: `uv run pytest -rs`; para que fallen en vez de omitirse: `CI=1 uv run pytest`.
 
 ## 5. Cobertura
 
 ```bash
-uv run pytest --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=80   # falla si global < 80 %
+uv run pytest --cov=app --cov=scripts --cov-report=term-missing --cov-report=html --cov-fail-under=80
 uv run coverage report --include='app/domain/*,app/api/schemas.py' --fail-under=100
 ```
 
@@ -110,7 +120,6 @@ Limitaciones:
 Siguientes pasos:
 
 - Resto de tablas del ER.
-- API Key.
+- Autenticación y autorización HTTP con API Key (HU-NOT-12).
 - Worker, Scheduler, Publisher y Mailer.
 - Monitoreo: /metrics con Prometheus y Grafana.
-- CD.
