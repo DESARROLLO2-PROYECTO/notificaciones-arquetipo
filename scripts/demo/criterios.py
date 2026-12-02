@@ -1,104 +1,52 @@
 """Demo por criterios de aceptación: recorre una historia criterio por criterio.
 
-    python -m scripts.demo.criterios --hu 11        # HU-NOT-11: generar y desactivar API Keys
-    python -m scripts.demo.criterios --hu 01        # HU-NOT-01: reportar stock bajo
-    python -m scripts.demo.criterios --hu 11 --solo 3,4   # solo algunos criterios
+    python -m scripts.demo.criterios --hu 05             # una historia
+    python -m scripts.demo.criterios --hu sprint         # las de los Sprints 2 y 3
+    python -m scripts.demo.criterios --hu 11 --solo 3,4  # solo algunos criterios
+
+Por defecto crea un stack de Docker aparte, corre ahí la historia y lo borra al terminar, así que
+el estado local queda como estaba. Con `--en-mi-stack` o `--url` usa un servicio ya levantado.
 
 Cada criterio muestra su texto del backlog, el comando de ejemplo (curl o consola), la respuesta
 real del servicio y, con el `docker compose` local, la evidencia en la base de datos o en los
 registros. Termina con un resumen de ✓ y ✗.
 """
 
+import argparse
 import base64
 import hashlib
 import json
+import logging
+import os
 import re
 import sys
 import time
 import uuid
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from scripts.demo.aislado import URL, StackAislado, variables
 from scripts.demo.configuracion import (
     Configuracion,
     configuracion_de,
     crear_parser,
     preparar_llaves,
 )
+from scripts.demo.contexto import Contexto, campos_de, id_de, mensaje_de
 from scripts.demo.entorno import DockerLocal, Entorno
 from scripts.demo.equipos_falsos import ClienteApi
-from scripts.demo.salida import Respuesta, Salida
+from scripts.demo.historias import SPRINT
+from scripts.demo.salida import Salida
 
 CORRECTO, COMPROBACION_FALLIDA, SIN_EJECUTAR = 0, 1, 2
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _LLAVE = re.compile(r"API Key \(se muestra una sola vez\): (\S+)")
 _ID = re.compile(r"^ID: (\d+)", re.MULTILINE)
 _MENSAJE_422 = "Los datos enviados no cumplen las reglas establecidas"
-
-
-@dataclass
-class Contexto:
-    config: Configuracion
-    salida: Salida
-    api: ClienteApi
-    entorno: Entorno
-    solo: set[int]
-    conservar: bool = False
-    parar_bd: bool = True
-    hilos: int = 10
-
-    def toca(self, criterio: int) -> bool:
-        return not self.solo or criterio in self.solo
-
-    def sql(self, consulta: str) -> list[list[str]]:
-        """Evidencia de la base de datos; vacía si no hay acceso (la API está en otra máquina)."""
-        return self.entorno.sql(consulta) if self.entorno.disponible else []
-
-    def curl(
-        self, metodo: str, ruta: str, cuerpo: dict[str, Any] | None = None, llave: str | None = None
-    ) -> None:
-        """Muestra el curl equivalente, con variables para que se pueda copiar y pegar."""
-        partes = [f'curl -X {metodo} "$DEMO_URL{ruta}"']
-        if llave:
-            partes.append(f'-H "X-API-Key: ${llave}"')
-        if cuerpo is not None:
-            partes.append('-H "Content-Type: application/json"')
-            partes.append(f"-d '{json.dumps(cuerpo, ensure_ascii=False)}'")
-        self.salida.comando(" \\\n  ".join(partes), "curl equivalente")
-
-    def http(
-        self,
-        quien: str,
-        metodo: str,
-        ruta: str,
-        cuerpo: dict[str, Any] | None,
-        llave: str | None,
-        variable: str | None,
-        esperado: int,
-        significado: str,
-    ) -> tuple[Respuesta, bool]:
-        self.curl(metodo, ruta, cuerpo, variable)
-        self.salida.solicitud(quien, metodo, ruta, cuerpo)
-        r = self.api.enviar(metodo, ruta, llave, cuerpo)
-        return r, self.salida.respuesta(r, esperado, significado)
-
-
-def _id(r: Respuesta) -> str | None:
-    return r.cuerpo.get("id") if isinstance(r.cuerpo, dict) else None
-
-
-def _mensaje(r: Respuesta) -> str | None:
-    return r.cuerpo.get("mensaje") if isinstance(r.cuerpo, dict) else None
-
-
-def _campos(r: Respuesta) -> list[str]:
-    errores = r.cuerpo.get("errores", []) if isinstance(r.cuerpo, dict) else []
-    return [str(e.get("campo")) for e in errores]
 
 
 def _consola(c: Contexto, *args: str) -> tuple[int, str, str]:
@@ -378,7 +326,7 @@ def hu_01(c: Contexto) -> None:
         )
         cuerpo = _stock(producto)
         r, ok = c.http("Inventario", "POST", "/notificaciones", cuerpo, llave, var, 201, "Se registró la notificación y quedó activa la alerta.")  # fmt: skip
-        ctx["id"], ctx["r1"] = _id(r), r
+        ctx["id"], ctx["r1"] = id_de(r), r
         s.comprobar("Criterio 1", "el id es un UUID de 36 caracteres", bool(ctx["id"]) and bool(_UUID.match(str(ctx["id"]))))  # fmt: skip
         fila = _filas_notificacion(c, str(ctx["id"])) if ctx["id"] else None
         if fila:
@@ -398,7 +346,7 @@ def hu_01(c: Contexto) -> None:
         s.nota("Con STOCK_BAJO_PRODUCTO (cadenas y cuchillas) el destino es Fabricación:")
         otro = _stock(f"HU01-CADENA-{corrida}", tipo="STOCK_BAJO_PRODUCTO", nombre="Cadena 3/8")
         r, ok = c.http("Inventario", "POST", "/notificaciones", otro, llave, var, 201, "Otro tipo, otro destino.")  # fmt: skip
-        fila = _filas_notificacion(c, str(_id(r))) if _id(r) else None
+        fila = _filas_notificacion(c, str(id_de(r))) if id_de(r) else None
         if fila:
             s.comprobar("Criterio 1", "destino fabricacion para STOCK_BAJO_PRODUCTO", fila[0][2] == "fabricacion")  # fmt: skip
         s.pausa()
@@ -418,7 +366,7 @@ def hu_01(c: Contexto) -> None:
             f"   La respuesta del criterio 1 fue: {r.estado}  {json.dumps(r.cuerpo, ensure_ascii=False)}"
         )
         s.comprobar("Criterio 2", "responde 201", r.estado == 201)
-        s.comprobar("Criterio 2", 'el mensaje es "Notificación registrada correctamente"', _mensaje(r) == "Notificación registrada correctamente")  # fmt: skip
+        s.comprobar("Criterio 2", 'el mensaje es "Notificación registrada correctamente"', mensaje_de(r) == "Notificación registrada correctamente")  # fmt: skip
         s.pausa()
 
     if c.toca(3):
@@ -432,14 +380,14 @@ def hu_01(c: Contexto) -> None:
         )
         if "id" not in ctx:
             r0 = c.api.enviar("POST", "/notificaciones", llave, _stock(producto))
-            ctx["id"] = _id(r0)
+            ctx["id"] = id_de(r0)
         r, ok = c.http("Inventario", "POST", "/notificaciones", _stock(producto), llave, var, 200, "Es el mismo artículo con la alerta activa: no se duplica.")  # fmt: skip
         b = r.cuerpo if isinstance(r.cuerpo, dict) else {}
         s.comprobar(
-            "Criterio 3", "devuelve el id de la notificación existente", _id(r) == ctx["id"]
+            "Criterio 3", "devuelve el id de la notificación existente", id_de(r) == ctx["id"]
         )
         s.comprobar("Criterio 3", "duplicada en verdadero", b.get("duplicada") is True)
-        s.comprobar("Criterio 3", 'mensaje "Ya existe una alerta activa para este artículo"', _mensaje(r) == "Ya existe una alerta activa para este artículo")  # fmt: skip
+        s.comprobar("Criterio 3", 'mensaje "Ya existe una alerta activa para este artículo"', mensaje_de(r) == "Ya existe una alerta activa para este artículo")  # fmt: skip
         n = c.sql(
             f"select count(*) from notificaciones where payload->>'productoId' = '{producto}'"
         )
@@ -510,10 +458,10 @@ def _hu01_criterio4(c: Contexto, llave: str, var: str, corrida: str) -> None:
     todas = True
     for descripcion, cuerpo in casos:
         r = c.api.enviar("POST", "/notificaciones", llave, cuerpo)
-        correcto = r.estado == 422 and _mensaje(r) == _MENSAJE_422 and bool(_campos(r))
+        correcto = r.estado == 422 and mensaje_de(r) == _MENSAJE_422 and bool(campos_de(r))
         todas &= correcto
         marca = "✓" if correcto else "✗"
-        s.linea(f"   {marca} {r.estado}  {descripcion:<52} campos con error: {', '.join(_campos(r)) or '-'}")  # fmt: skip
+        s.linea(f"   {marca} {r.estado}  {descripcion:<52} campos con error: {', '.join(campos_de(r)) or '-'}")  # fmt: skip
     s.comprobar("Criterio 4", f"las {len(casos)} solicitudes inválidas se rechazan con 422, el mensaje y la lista de campos", todas)  # fmt: skip
     despues = c.sql("select count(*) from notificaciones")
     if antes and despues:
@@ -544,7 +492,7 @@ def _hu01_criterio6(c: Contexto, llave: str, var: str, corrida: str) -> None:
     codigos: dict[int, int] = {}
     for r in respuestas:
         codigos[r.estado] = codigos.get(r.estado, 0) + 1
-    ids = {_id(r) for r in respuestas}
+    ids = {id_de(r) for r in respuestas}
     s.linea(
         "   ◀ "
         + "  ".join(f"{n} × HTTP {k}" for k, n in sorted(codigos.items()))
@@ -587,7 +535,7 @@ def _hu01_criterio7(c: Contexto, llave: str, var: str, corrida: str) -> None:
         return
     try:
         r, ok = c.http("Inventario", "POST", "/notificaciones", cuerpo, llave, var, 500, "Falla interna: el emisor recibe un mensaje controlado, sin detalles internos.")  # fmt: skip
-        s.comprobar("Criterio 7", 'responde 500 con "No fue posible registrar la notificación, intente de nuevo"', ok and _mensaje(r) == "No fue posible registrar la notificación, intente de nuevo")  # fmt: skip
+        s.comprobar("Criterio 7", 'responde 500 con "No fue posible registrar la notificación, intente de nuevo"', ok and mensaje_de(r) == "No fue posible registrar la notificación, intente de nuevo")  # fmt: skip
     finally:
         s.nota("Se vuelve a encender la base de datos (docker compose start db).")
         vuelve = c.entorno.iniciar_bd()
@@ -638,22 +586,36 @@ def _hu01_criterio8(c: Contexto, llave: str, var: str, corrida: str, id_existent
 HISTORIAS: dict[str, tuple[str, Callable[[Contexto], None]]] = {
     "01": ("HU-NOT-01", hu_01),
     "11": ("HU-NOT-11", hu_11),
+    **SPRINT,
 }
+
+
+def _vaciar(c: Contexto) -> None:
+    c.salida.nota("--vaciar: se borran notificaciones, alertas, callbacks y destinatarios locales.")
+    c.sql("truncate alertas, notificaciones, callbacks, destinatario_tipos, destinatarios")
 
 
 def _parser() -> Any:
     parser = crear_parser(add_help=False)
-    import argparse
 
     p = argparse.ArgumentParser(
         prog="python -m scripts.demo.criterios",
         description="Demo por criterios de aceptación de una historia de usuario.",
         parents=[parser],
     )
-    p.add_argument("--hu", required=True, choices=[*HISTORIAS, "todas"], help="Historia: 01, 11 o todas")  # fmt: skip
+    p.add_argument("--hu", choices=[*HISTORIAS, "sprint", "todas"], help="Una historia, sprint (Sprints 2 y 3) o todas")  # fmt: skip
+    p.add_argument("--en-mi-stack", action="store_true", help="Usa el docker compose ya levantado (deja datos en él)")  # fmt: skip
+    p.add_argument("--mantener", action="store_true", help="No borra el stack de la demo al terminar (para la siguiente historia)")  # fmt: skip
+    p.add_argument(
+        "--bajar", action="store_true", help="Borra el stack de la demo que quedó levantado"
+    )
     p.add_argument("--solo", default="", help="Solo estos criterios, separados por comas (ej. 3,4)")
     p.add_argument("--conservar", action="store_true", help="HU-11: no desactivar las llaves creadas")  # fmt: skip
-    p.add_argument("--sin-parar-bd", action="store_true", help="HU-01 criterio 7: no apagar la base de datos")  # fmt: skip
+    p.add_argument("--sin-parar-bd", action="store_true", help="No apagar la base de datos ni RabbitMQ (omite las fallas provocadas)")  # fmt: skip
+    p.add_argument("--vaciar", action="store_true", help="Borra los datos locales antes de cada historia")  # fmt: skip
+    p.add_argument("--receptor-url", help="HU-17: URL https pública que apunta al receptor local")
+    p.add_argument("--receptor-puerto", type=int, default=8099, help="HU-17: puerto del receptor local")  # fmt: skip
+    p.add_argument("--url-que-falla", help="HU-17 sin receptor: URL pública que no responde 2xx")
     p.add_argument(
         "--hilos", type=int, default=10, help="HU-01 criterio 6: solicitudes simultáneas"
     )
@@ -666,9 +628,70 @@ def main(
     entorno: Entorno | None = None,
     escribir: Callable[[str], None] = print,
     leer: Callable[[str], str] = input,
+    crear_stack: Callable[[Path], StackAislado] = StackAislado,
 ) -> int:
-    args = _parser().parse_args(sys.argv[1:] if argv is None else argv)
-    config = configuracion_de(args)
+    parser = _parser()
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.bajar:
+        with crear_stack(Path.cwd()) as stack:
+            error = stack.bajar()
+        escribir(f"✗ {error}" if error else "✓ Stack de la demo eliminado")
+        return SIN_EJECUTAR if error else CORRECTO
+    if args.hu is None:
+        parser.error("falta --hu (o --bajar)")
+    propio = args.en_mi_stack or args.url or http is not None or entorno is not None
+    if propio:
+        return _ejecutar(args, configuracion_de(args), http, entorno, escribir, leer)
+    return _en_stack_aparte(args, crear_stack, escribir, leer)
+
+
+def _en_stack_aparte(
+    args: argparse.Namespace,
+    crear_stack: Callable[[Path], StackAislado],
+    escribir: Callable[[str], None],
+    leer: Callable[[str], str],
+) -> int:
+    """Levanta el stack de la demo, corre las historias en él y lo borra pase lo que pase."""
+    with crear_stack(Path.cwd()) as stack:
+        escribir("Levantando el stack de la demo (aparte del suyo; la primera vez tarda más)...")
+        try:
+            error = stack.levantar()
+            if error:
+                escribir(f"✗ No se pudo levantar el stack de la demo:\n{error}")
+                return SIN_EJECUTAR
+            try:
+                stack.crear_llaves()
+            except (RuntimeError, OSError) as fallo:
+                escribir(f"✗ {fallo}")
+                return SIN_EJECUTAR
+            args.url, args.vaciar, args.preparar = URL, True, False
+            # Sin las DEMO_* ni el AMQP_URL de la terminal: solo valen los del stack nuevo.
+            limpio = {
+                k: v for k, v in os.environ.items() if not k.startswith("DEMO_") and k != "AMQP_URL"
+            }
+            config = configuracion_de(args, limpio, stack.archivo)
+            return _ejecutar(args, config, None, None, escribir, leer, stack.archivo.name)
+        finally:
+            if args.mantener:
+                escribir("El stack de la demo sigue arriba; bórrelo con --bajar al terminar.")
+            else:
+                error = stack.bajar()
+                escribir(
+                    f"✗ Quedó sin borrar (use --bajar):\n{error}"
+                    if error
+                    else "✓ Stack de la demo eliminado: lo suyo quedó como estaba."
+                )
+
+
+def _ejecutar(
+    args: argparse.Namespace,
+    config: Configuracion,
+    http: httpx.Client | None,
+    entorno: Entorno | None,
+    escribir: Callable[[str], None],
+    leer: Callable[[str], str],
+    llaves_en: str = "",
+) -> int:
     salida = Salida(
         color=config.color and sys.stdout.isatty(),
         pausar=not config.rapido and sys.stdin.isatty(),
@@ -689,26 +712,38 @@ def main(
         salida.linea("  o defina DEMO_LLAVE_INVENTARIO, DEMO_LLAVE_FABRICACION y DEMO_LLAVE_ADMIN.")
         return SIN_EJECUTAR
     solo = {int(x) for x in args.solo.split(",") if x.strip().isdigit()}
-    cliente = http or httpx.Client(base_url=config.url, timeout=20)
+    # El ciclo puede tardar: cada entrega espera hasta 10 s por dirección del destino.
+    cliente = http or httpx.Client(base_url=config.url, timeout=90)
+    for ruidoso in ("aiormq", "aio_pika"):  # al apagar RabbitMQ a propósito, sin trazas
+        logging.getLogger(ruidoso).setLevel(logging.CRITICAL + 1)
     contexto = Contexto(
         config, salida, ClienteApi(cliente), entorno or DockerLocal(Path.cwd()), solo,
         conservar=args.conservar, parar_bd=not args.sin_parar_bd, hilos=args.hilos,
+        vaciar=args.vaciar, receptor_url=args.receptor_url, receptor_puerto=args.receptor_puerto,
     )  # fmt: skip
-    seleccion = list(HISTORIAS) if args.hu == "todas" else [args.hu]
+    if args.url_que_falla:
+        contexto.url_que_falla = args.url_que_falla
+    grupos = {"todas": list(HISTORIAS), "sprint": list(SPRINT)}
+    seleccion = grupos.get(args.hu, [args.hu])
     try:
         salida.linea("═" * 68)
         salida.linea(f"  Notificaciones · Demo por criterios de aceptación · API: {config.url}")
         salida.linea("═" * 68)
-        salida.comando(
-            "set -a; source .demo.env; set +a          # llaves: DEMO_LLAVE_INVENTARIO, ...\n"
+        preparacion = [
+            f"set -a; source {llaves_en or '.demo.env'}; set +a    # llaves: DEMO_LLAVE_INVENTARIO, ...",
             f"export DEMO_URL={config.url}",
-            "Preparación para copiar los curl de ejemplo",
-        )
+        ]
+        if llaves_en:  # para que los `docker compose` que se muestran apunten a este stack
+            compose = {k: v for k, v in variables().items() if k.startswith("COMPOSE_")}
+            preparacion.append("export " + " ".join(f"{k}={v}" for k, v in compose.items()))
+        salida.comando("\n".join(preparacion), "Preparación para copiar los comandos de ejemplo")
         if http is None and cliente.get("/health").status_code != 200:
             salida.linea("✗ La API no responde en /health")
             return SIN_EJECUTAR
         for clave in seleccion:
             salida.linea()
+            if contexto.vaciar and contexto.entorno.disponible:
+                _vaciar(contexto)
             HISTORIAS[clave][1](contexto)
     except httpx.TransportError:
         salida.linea(f"✗ No se pudo conectar a {config.url}. ¿Está levantada la API? (docker compose up --build)")  # fmt: skip
