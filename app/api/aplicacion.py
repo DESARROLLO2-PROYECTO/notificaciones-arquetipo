@@ -12,18 +12,25 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api import contrato
-from app.api.routers import destinatarios, equipos, health, notificaciones
-from app.api.schemas import MENSAJE_VALIDACION_DESTINATARIO
+from app.api.routers import callbacks, destinatarios, equipos, health, notificaciones
+from app.api.schemas import (
+    MENSAJE_ERROR_CALLBACK,
+    MENSAJE_URL_CALLBACK,
+    MENSAJE_VALIDACION_DESTINATARIO,
+)
 from app.api.webhooks import registrar_webhooks
 from app.domain.errores import (
+    CallbackNoRegistrado,
     DestinatarioDuplicado,
     ErrorDominio,
     NoAutenticado,
     NoAutorizado,
     NoEncontrado,
     NombreDuplicado,
+    RolCallbackInvalido,
     TipoDestinatarioInvalido,
     TipoNotificacionInvalido,
+    UrlCallbackInvalida,
 )
 from app.infrastructure.broker import cerrar_publicador, precalentar_publicador
 
@@ -33,6 +40,7 @@ _ESTADOS: dict[type[ErrorDominio], int] = {
     NoAutenticado: 401,
     NoAutorizado: 403,
     NoEncontrado: 404,
+    CallbackNoRegistrado: 404,
     NombreDuplicado: 409,
     TipoNotificacionInvalido: 422,
 }
@@ -50,6 +58,16 @@ def _error_dominio(_: Request, e: Exception) -> JSONResponse:
                 "mensaje": MENSAJE_VALIDACION_DESTINATARIO,
                 "errores": [{"campo": "tipos", "error": e.mensaje}],
             },
+            status_code=422,
+        )
+    if isinstance(e, UrlCallbackInvalida):
+        return JSONResponse(
+            {"mensaje": e.mensaje, "errores": [{"campo": "url", "error": e.motivo}]},
+            status_code=422,
+        )
+    if isinstance(e, RolCallbackInvalido):
+        return JSONResponse(
+            {"mensaje": e.mensaje, "errores": [{"campo": "rol", "error": e.mensaje}]},
             status_code=422,
         )
     if isinstance(e, TipoNotificacionInvalido):
@@ -72,6 +90,12 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
     ruta_path = getattr(ruta, "path", request.url.path)
     if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
         mensaje = MENSAJE_VALIDACION_DESTINATARIO
+    elif (
+        request.method == "PUT"
+        and ruta_path == callbacks.RUTA_CALLBACKS
+        and any(x["loc"][-1] == "url" for x in errores)
+    ):
+        mensaje = MENSAJE_URL_CALLBACK
     elif cuerpo.get("tipo") == "CONDICION_URGENTE":
         mensaje = "Información de la condición urgente incompleta o inválida"
     elif en_cuerpo:
@@ -107,6 +131,8 @@ def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
     ruta_path = getattr(ruta, "path", None)
     if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
         mensaje = destinatarios.MENSAJE_ERROR_REGISTRO
+    elif ruta_path == callbacks.RUTA_CALLBACKS:
+        mensaje = MENSAJE_ERROR_CALLBACK
     elif ruta_path == "/notificaciones":
         mensaje = "No fue posible registrar la notificación, intente de nuevo"
     else:
@@ -133,7 +159,7 @@ def construir_app() -> FastAPI:
         contact=contrato.CONTACTO,
         servers=[
             {"url": "http://localhost:8090", "description": "Desarrollo local (compose)"},
-            {"url": "https://13-59-144-83.sslip.io", "description": "Producción (EC2, HTTPS)"},
+            {"url": "https://3-147-227-180.sslip.io", "description": "Producción (EC2, HTTPS)"},
         ],
         generate_unique_id_function=contrato.id_operacion,
         lifespan=lifespan,
@@ -149,4 +175,5 @@ def construir_app() -> FastAPI:
     app.include_router(equipos.router)
     app.include_router(notificaciones.router)
     app.include_router(destinatarios.router)
+    app.include_router(callbacks.router)
     return app

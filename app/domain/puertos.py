@@ -20,6 +20,8 @@ class EquipoRepository(Protocol):
 
     def obtener(self, id: int) -> Equipo | None: ...
 
+    def obtener_por_nombre(self, nombre: str) -> Equipo | None: ...
+
 
 @dataclass(frozen=True)
 class NuevaApiKey:
@@ -87,6 +89,55 @@ class DestinatarioRepository(Protocol):
 
 
 @dataclass(frozen=True)
+class Callback:
+    """URL donde un equipo recibe sus notificaciones; hay uno por equipo."""
+
+    id: int
+    equipo_id: int
+    url: str
+    secreto: str = field(repr=False)  # en claro: HU-NOT-17 lo necesita para firmar cada entrega
+    activo: bool
+    actualizado_at: datetime
+
+
+class CallbackRepository(Protocol):
+    def obtener_por_equipo(self, equipo_id: int, bloquear: bool = False) -> Callback | None:
+        """Con bloquear, la fila queda bloqueada hasta terminar la transacción."""
+        ...
+
+    def crear(self, equipo_id: int, url: str, secreto: str, ahora: datetime) -> Callback | None:
+        """Devuelve None si el equipo ya tenía callback (por ejemplo, una solicitud simultánea)."""
+        ...
+
+    def actualizar(
+        self,
+        equipo_id: int,
+        ahora: datetime,
+        *,
+        url: str | None = None,
+        secreto: str | None = None,
+        activo: bool | None = None,
+    ) -> Callback:
+        """Cambia solo lo indicado y deja `ahora` como fecha de actualización."""
+        ...
+
+
+class ClienteWebhook(Protocol):
+    def enviar(self, url: str, cuerpo: bytes, cabeceras: dict[str, str], timeout_s: float) -> int:
+        """Hace el POST y devuelve el código HTTP, sin leer el cuerpo de la respuesta.
+
+        Lanza ErrorEntrega si el destino no responde a tiempo o no se puede conectar.
+        """
+        ...
+
+
+class ResolutorDns(Protocol):
+    def resolver(self, nombre: str) -> list[str]:
+        """Direcciones IP de un nombre de equipo; lanza OSError si no resuelve."""
+        ...
+
+
+@dataclass(frozen=True)
 class Notificacion:
     tipo: str
     equipo_emisor_id: int
@@ -108,6 +159,9 @@ MAX_INTENTOS_PUBLICACION = 3
 MAX_INTENTOS_ENTREGA = 3
 ESPERA_REINTENTO_PUBLICACION = timedelta(minutes=1)  # las nuevas las publica su propia solicitud
 ESPERA_PRIMERA_ENTREGA = timedelta(minutes=5)
+MAX_INTENTOS_ENTREGA = 3  # contando el primero
+ESPERA_REINTENTO_ENTREGA = timedelta(minutes=5)
+TIMEOUT_ENTREGA_S = 10.0
 
 
 class NotificacionRepository(Protocol):
@@ -164,6 +218,19 @@ class ListadoNotificaciones:
     total_paginas: int
     total: int
     mensaje: str | None = None
+    def obtener_para_entrega(self, id: UUID) -> Notificacion | None:
+        """Como `obtener`, pero deja la fila bloqueada hasta terminar la transacción."""
+        ...
+
+    def marcar_entregada(self, id: UUID, ahora: datetime) -> None:
+        """Fija entregada_at y quita el próximo intento."""
+        ...
+
+    def registrar_fallo_entrega(
+        self, id: UUID, error: str, proximo_intento_at: datetime | None
+    ) -> int:
+        """Suma un intento de forma atómica, guarda el error y devuelve el total."""
+        ...
 
 
 """

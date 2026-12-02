@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
 from testcontainers.community.postgres import PostgresContainer
 
+from tests.integration.contrato import verificar_respuesta
+
 
 @pytest.fixture(scope="session")
 def postgres():
@@ -99,3 +101,14 @@ def llaves(client):
         with transaccion() as session:
             resultado[rol] = ApiKeyService(ApiKeyRepo(session)).generar(rol).llave
     return resultado
+@pytest.fixture(autouse=True)
+def respuestas_cumplen_el_contrato(monkeypatch):
+    """Toda respuesta de la API en estas pruebas debe cumplir `docs/api/openapi.json`."""
+    original = TestClient.request
+
+    def solicitar(self, method, url, **kwargs):
+        respuesta = original(self, method, url, **kwargs)
+        verificar_respuesta(respuesta)
+        return respuesta
+
+    monkeypatch.setattr(TestClient, "request", solicitar)
