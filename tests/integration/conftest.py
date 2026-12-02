@@ -3,7 +3,10 @@
 import os
 
 import pytest
+from fastapi.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
+
+from tests.integration.contrato import verificar_respuesta
 
 
 @pytest.fixture(scope="session")
@@ -62,3 +65,16 @@ def rabbitmq():
         )
     finally:
         contenedor.stop()
+
+
+@pytest.fixture(autouse=True)
+def respuestas_cumplen_el_contrato(monkeypatch):
+    """Toda respuesta de la API en estas pruebas debe cumplir `docs/api/openapi.json`."""
+    original = TestClient.request
+
+    def solicitar(self, method, url, **kwargs):
+        respuesta = original(self, method, url, **kwargs)
+        verificar_respuesta(respuesta)
+        return respuesta
+
+    monkeypatch.setattr(TestClient, "request", solicitar)
