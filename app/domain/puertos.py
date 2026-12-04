@@ -104,6 +104,19 @@ class EnvioCorreo:
     intentos: int
 
 
+@dataclass(frozen=True)
+class CorreoNotificacion:
+    destinatario: str
+    nombre: str
+    asunto: str
+    cuerpo: str
+    clave_idempotencia: UUID
+
+
+class EnviadorCorreo(Protocol):
+    def enviar(self, correo: CorreoNotificacion) -> None: ...
+
+
 class EnvioCorreoRepository(Protocol):
     def programar(
         self, notificacion_id: UUID, destinatarios: list[DestinatarioCorreo], ahora: datetime
