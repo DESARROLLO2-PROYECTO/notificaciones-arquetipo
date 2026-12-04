@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain import puertos
+from app.domain.correo_service import ServicioCorreo
 from app.domain.errores import (
     ColaNoDisponible,
     ErrorConcurrenciaAlerta,
@@ -56,10 +57,12 @@ class ServicioNotificaciones:
         uow_factory: Callable[[], puertos.UnitOfWork],
         publicador: puertos.Publicador,
         reintentar_entregas: Callable[[], int] | None = None,
+        correo: ServicioCorreo | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._publicador = publicador
         self._reintentar_entregas = reintentar_entregas
+        self._correo = correo
 
     def registrar_notificacion(
         self,
@@ -178,6 +181,9 @@ class ServicioNotificaciones:
                 )
             )
 
+            destinatarios = (
+                self._correo.programar(uow, notificacion) if self._correo is not None else 0
+            )
             # Si hay colisión concurrente aquí, uow.commit()
             # traduce IntegrityError -> ErrorConcurrenciaAlerta
             uow.commit()
@@ -194,6 +200,13 @@ class ServicioNotificaciones:
         )
         self._log_resultado(res)
         self._publicar_nueva(notificacion.id, tipo_notif.codigo, destino)
+        if self._correo is not None:
+            try:
+                self._correo.enviar_nueva(notificacion, destinatarios)
+            except Exception:
+                logger.exception(
+                    "Falló el procesamiento del correo de la notificación %s", notificacion.id
+                )
         return res
 
     def _publicar_nueva(self, id: UUID, tipo: str, destino: str) -> None:
@@ -274,14 +287,17 @@ class ServicioNotificaciones:
         self._log_resultado(res)
         return res
 
-    def ejecutar_ciclo(self) -> tuple[dict[str, int], list[str]]:
+    def ejecutar_ciclo(self, *, incluir_correo: bool = True) -> tuple[dict[str, int], list[str]]:
         """Corre las tareas del ciclo; una que falle no detiene a las demás.
 
         Devuelve el resumen por tarea y los nombres de las tareas que fallaron.
         """
         resumen: dict[str, int] = {}
         errores: list[str] = []
-        for nombre, tarea in self._tareas_ciclo():
+        tareas = self._tareas_ciclo()
+        if incluir_correo and self._correo is not None:
+            tareas = (*tareas, ("correos", self._correo.reintentar))
+        for nombre, tarea in tareas:
             try:
                 resumen[nombre] = tarea()
             except Exception:

@@ -112,13 +112,21 @@ class ServicioCorreo:
             return
         self._procesar(destinatarios, notificacion.id)
 
-    def reintentar(self) -> int:
-        return self._procesar(_LOTE_CICLO)
+    def reintentar(self, detener: Callable[[], bool] | None = None) -> int:
+        return self._procesar(_LOTE_CICLO, detener=detener)
 
-    def _procesar(self, limite: int, notificacion_id: UUID | None = None) -> int:
+    def _procesar(
+        self,
+        limite: int,
+        notificacion_id: UUID | None = None,
+        *,
+        detener: Callable[[], bool] | None = None,
+    ) -> int:
         hasta = self._reloj()
         enviados = 0
         for _ in range(limite):
+            if detener is not None and detener():
+                break
             with self._uow_factory() as uow:
                 envio = uow.envios_correo.tomar_pendiente(hasta, notificacion_id)
                 if envio is None:
