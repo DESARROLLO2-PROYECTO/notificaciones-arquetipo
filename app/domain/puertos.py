@@ -85,8 +85,43 @@ class NuevoDestinatario:
     creado_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
+@dataclass(frozen=True)
+class DestinatarioCorreo:
+    id: int
+    nombre: str
+    correo: str
+
+
 class DestinatarioRepository(Protocol):
     def crear(self, destinatario: NuevoDestinatario) -> int: ...
+    def activos_por_tipo(self, tipo: str) -> list[DestinatarioCorreo]: ...
+
+
+@dataclass(frozen=True)
+class EnvioCorreo:
+    notificacion_id: UUID
+    destinatario: DestinatarioCorreo
+    intentos: int
+
+
+class EnvioCorreoRepository(Protocol):
+    def programar(
+        self, notificacion_id: UUID, destinatarios: list[DestinatarioCorreo], ahora: datetime
+    ) -> None: ...
+
+    def tomar_pendiente(self, ahora: datetime, notificacion_id: UUID | None) -> EnvioCorreo | None:
+        """Bloquea un envío elegible hasta que finalice la transacción."""
+        ...
+
+    def guardar_resultado(
+        self,
+        envio: EnvioCorreo,
+        *,
+        intentos: int,
+        enviado_at: datetime | None = None,
+        proximo_intento_at: datetime | None = None,
+        fallido: bool = False,
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -301,6 +336,8 @@ class UnitOfWork(Protocol):
     tipos: TipoNotificacionRepository
     notificaciones: NotificacionRepository
     alertas: AlertaRepository
+    destinatarios: DestinatarioRepository
+    envios_correo: EnvioCorreoRepository
 
     def __enter__(self) -> "UnitOfWork": ...
     def __exit__(

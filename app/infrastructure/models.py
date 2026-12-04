@@ -127,6 +127,26 @@ class Notificacion(Base):
     payload: Mapped[dict[str, Any] | list[str]] = mapped_column(JSONB)
 
 
+class EnvioCorreo(Base):
+    __tablename__ = "envios_correo"
+
+    notificacion_id: Mapped[UUID] = mapped_column(ForeignKey("notificaciones.id"), primary_key=True)
+    destinatario_id: Mapped[int] = mapped_column(ForeignKey("destinatarios.id"), primary_key=True)
+    enviado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    intentos: Mapped[int] = mapped_column(server_default=text("0"))
+    fallido: Mapped[bool] = mapped_column(server_default=text("false"))
+    proximo_intento_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("intentos BETWEEN 0 AND 3", name="ck_envios_correo_intentos"),
+        Index(
+            "ix_envios_correo_pendientes",
+            "proximo_intento_at",
+            postgresql_where=text("proximo_intento_at IS NOT NULL"),
+        ),
+    )
+
+
 class Alerta(Base):
     __tablename__ = "alertas"
 
