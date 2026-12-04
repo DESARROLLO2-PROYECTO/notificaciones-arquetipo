@@ -28,6 +28,8 @@ CLAVE_UNICA = "-"  # clave de la alerta de los tipos sin campo clave
 
 def armar_mensaje(tipo: str, datos: dict[str, Any]) -> str:
     """Texto legible de una notificación (máx. 200 caracteres); se calcula, no se guarda."""
+    if tipo == "ACUMULACION_PEDIDOS":
+        return _construir_mensaje(tipo, datos)
     if tipo == "CONDICION_URGENTE":
         texto = f"[{tipo}] {datos['codigoCondicion']}: {datos['descripcion']}"
     else:

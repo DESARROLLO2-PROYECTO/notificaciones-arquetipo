@@ -305,6 +305,32 @@ def test_ciclo_ejecuta_correos_aunque_otra_tarea_falle(uow, monkeypatch):
     correo.reintentar.assert_called_once_with()
 
 
+def test_el_registro_compartido_programa_el_correo_de_acumulacion(uow):
+    tipo = "ACUMULACION_PEDIDOS"
+    uow.tipos_fake.crear(
+        puertos.TipoNotificacion(
+            codigo=tipo,
+            campo_clave=None,
+            ttl_alerta_min=60,
+            activo=True,
+            equipo_emisor_id=1,
+            equipo_destino_id=1,
+        )
+    )
+    correo = MagicMock(spec=ServicioCorreo)
+    correo.programar.return_value = 1
+    servicio = ServicioNotificaciones(lambda: uow, FakePublicador(), correo=correo)
+    datos = {"cantidadPedidos": 42, "umbral": 30}
+
+    resultado = servicio.registrar_notificacion(tipo, "DETECTADA", datos, equipo_emisor_id=1)
+
+    registro = uow.notificaciones_guardadas[resultado.notificacion_id]
+    assert registro.payload == datos
+    pendiente = replace(registro, publicada_at=None, proximo_intento_entrega_at=None)
+    correo.programar.assert_called_once_with(uow, pendiente)
+    correo.enviar_nueva.assert_called_once_with(pendiente, 1)
+
+
 # --- Tests ---
 
 
