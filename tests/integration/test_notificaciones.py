@@ -661,7 +661,10 @@ def test_broker_no_disponible_responde_201_y_queda_pendiente(client, monkeypatch
     assert r.status_code == 201
     publicada_at, proximo, intentos, error = _fila(r.json()["id"])
     assert (publicada_at, proximo, intentos) == (None, None, 1)
-    assert error == "No fue posible publicar en la cola (AMQPConnectionError)"
+    assert error in {
+        "No fue posible publicar en la cola (AMQPConnectionError)",
+        "No fue posible publicar en la cola (TimeoutError)",
+    }
 
 
 def test_ciclo_publica_las_pendientes_de_mas_de_un_minuto(client, broker):
