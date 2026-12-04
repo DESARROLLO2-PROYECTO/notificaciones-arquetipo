@@ -41,7 +41,9 @@ def llaves(postgres):
 @pytest.fixture
 def enviar(postgres, llaves):
     with postgres.begin() as conexion:
-        conexion.execute(text("TRUNCATE destinatario_tipos, destinatarios RESTART IDENTITY"))
+        conexion.execute(
+            text("TRUNCATE envios_correo, destinatario_tipos, destinatarios RESTART IDENTITY")
+        )
     client = TestClient(construir_app(), raise_server_exceptions=False)
 
     def registrar(cuerpo, rol=INVENTARIO):

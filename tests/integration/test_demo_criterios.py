@@ -101,7 +101,10 @@ def entorno(postgres, monkeypatch, caplog):
     with postgres.begin() as c:  # que la demo no deje datos a las pruebas que migran hacia atrás
         c.execute(text("UPDATE api_keys SET activa = false"))
         c.execute(
-            text("TRUNCATE alertas, notificaciones, callbacks, destinatario_tipos, destinatarios")
+            text(
+                "TRUNCATE envios_correo, alertas, notificaciones, callbacks, "
+                "destinatario_tipos, destinatarios"
+            )
         )
     get_settings.cache_clear()
     get_engine.cache_clear()
