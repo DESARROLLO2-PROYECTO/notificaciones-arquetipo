@@ -18,18 +18,40 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from app.domain.notificacion_service import ServicioNotificaciones
 
 log = logging.getLogger("planificador")
 
 # Se actualiza tras cada ciclo que termina. Relativo al directorio de trabajo (en la imagen,
 # /app/run, que pertenece al usuario de la app); no se usa /tmp, que es de escritura pública.
 LATIDO = Path(os.environ.get("PLANIFICADOR_LATIDO", "run/planificador.latido"))
+_INTERVALO_CORREO_S = 15  # la fecha de cada envío impone los cinco minutos de espera
 
 
 class _Servicio(Protocol):
     def ejecutar_ciclo(self) -> tuple[dict[str, int], list[str]]: ...
+
+
+@dataclass(frozen=True)
+class _CicloPrincipal:
+    servicio: "ServicioNotificaciones"
+
+    def ejecutar_ciclo(self) -> tuple[dict[str, int], list[str]]:
+        return self.servicio.ejecutar_ciclo(incluir_correo=False)
+
+
+def _ciclo_correos(reintentar: Callable[[Callable[[], bool]], int], parar: threading.Event) -> None:
+    while not parar.is_set():
+        try:
+            reintentar(parar.is_set)
+        except Exception:
+            log.exception("Falló la tarea del ciclo: correos")
+        parar.wait(_INTERVALO_CORREO_S)
 
 
 def un_ciclo(servicio: _Servicio, latido: Path | None = LATIDO) -> bool:
@@ -93,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(
         level=ajustes.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
-    from app.api.deps import get_servicio_notificaciones
+    from app.api.deps import get_servicio_correo, get_servicio_notificaciones
     from app.infrastructure.broker import cerrar_publicador
 
     servicio = get_servicio_notificaciones()
@@ -106,9 +128,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parar = threading.Event()
     for senal in (signal.SIGTERM, signal.SIGINT):
         signal.signal(senal, lambda *_: parar.set())
+    hilo_correo = threading.Thread(
+        target=_ciclo_correos, args=(get_servicio_correo().reintentar, parar), name="correo"
+    )
+    hilo_correo.start()
     try:
-        ejecutar(servicio, intervalo, parar)
+        ejecutar(_CicloPrincipal(servicio), intervalo, parar)
     finally:
+        parar.set()
+        hilo_correo.join()
         cerrar_publicador()
     return 0
 
