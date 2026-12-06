@@ -11,6 +11,7 @@ from app.domain.errores import (
     ColaNoDisponible,
     ErrorConcurrenciaAlerta,
     NoAutorizado,
+    NoEncontrado,
     TipoNotificacionInvalido,
 )
 from app.domain.puertos import (
@@ -405,6 +406,18 @@ class ServicioNotificaciones:
             total=total,
             mensaje=mensaje,
         )
+
+    def marcar_leida(self, id: UUID, equipo_destino_id: int | None) -> None:
+        with self._uow_factory() as uow:
+            notificacion = uow.notificaciones.obtener(id)
+            if notificacion is None or (
+                equipo_destino_id is not None
+                and notificacion.equipo_destino_id != equipo_destino_id
+            ):
+                raise NoEncontrado("Notificación no encontrada")
+
+            uow.notificaciones.marcar_leida(id, datetime.now(UTC))
+            uow.commit()
 
 
 def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
