@@ -12,7 +12,7 @@ Solo hace falta Docker y, desde la raíz del repositorio:
 
 ```bash
 uv run python -m scripts.demo.criterios --hu 05              # una historia
-uv run python -m scripts.demo.criterios --hu sprint          # las de los Sprints 2 y 3
+uv run python -m scripts.demo.criterios --hu sprint          # las de los Sprints 2 a 4
 uv run python -m scripts.demo.criterios --hu 01 --solo 3,6   # solo algunos criterios
 ```
 
@@ -53,7 +53,7 @@ necesita el `docker compose` local porque se demuestra con las herramientas de c
 
 ## Demo de los Sprints 2 y 3
 
-`--hu sprint` recorre HU-NOT-05, 03, 13, 16, 17, 07 y 08, en ese orden: reportar, publicar,
+`--hu sprint` recorre HU-NOT-05, 06, 03, 13, 16, 17, 07 y 08, en ese orden: reportar, publicar,
 configurar, entregar y consultar. También se piden sueltas (`--hu 16`): ninguna depende de otra.
 
 - Algunos criterios apagan un momento la base o RabbitMQ del stack de la demo.
@@ -81,7 +81,8 @@ criterios que necesitan una entrega exitosa (1, 2 y 7, y el final del 6).
 
 | Historia | Criterios | Observación |
 |---|---|---|
-| HU-NOT-05 | 8 | El correo del criterio 8 es HU-NOT-04, pendiente |
+| HU-NOT-05 | 8 | El correo del criterio 8 lo cubren las pruebas de HU-NOT-04 |
+| HU-NOT-06 | 8 | Una sola alerta del tipo: antes de cada escena se cierra la que quede abierta |
 | HU-NOT-03 | 8 | El 3 es de configuración: solo se comprueba que el contrato no exponga el broker |
 | HU-NOT-13 | 6 | |
 | HU-NOT-16 | 8 | |
@@ -126,5 +127,5 @@ El criterio 7 apaga y enciende `db` con `docker compose stop db` y `start db`. P
 con las herramientas de consola y el SQL resueltos en proceso. Si el servicio cambia y un criterio
 deja de cumplirse, el CI lo avisa. Para sumar otra historia, se agrega una función en
 `scripts/demo/criterios.py` o en `scripts/demo/historias/` y se registra en `HISTORIAS`.
-Las historias de los Sprints 2 y 3 las cubre `tests/integration/test_demo_sprint.py`, con RabbitMQ
+Las historias de los Sprints 2 a 4 las cubre `tests/integration/test_demo_sprint.py`, con RabbitMQ
 real y el worker en un hilo.

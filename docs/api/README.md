@@ -5,7 +5,7 @@ Para los equipos de **Inventario** y **Fabricación** (y cualquiera que integre 
 - Contrato: [`openapi.json`](openapi.json) (OpenAPI 3.1). Se genera del código y una prueba falla si
   queda desactualizado: `uv run python -m scripts.exportar_openapi`.
 - Documentación interactiva: `/docs` (Swagger UI) y `/redoc` en el servidor.
-- Versión actual del contrato: **0.6.0**.
+- Versión actual del contrato: **0.8.0**.
 
 Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `openapi-generator`.
 
@@ -69,11 +69,14 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 |---|---|---|
 | `POST /notificaciones` (stock bajo, resolver alertas) | HU-NOT-01, HU-NOT-02 | Disponible |
 | `POST /notificaciones` con `CONDICION_URGENTE` (llave de fabricacion) | HU-NOT-05 | Disponible |
+| `POST /notificaciones` con `ACUMULACION_PEDIDOS` (llave de inventario) | HU-NOT-06 | Disponible desde 0.8.0 |
 | Publicación en la cola del destino | HU-NOT-03 | Disponible (interna: no cambia la respuesta) |
 | `POST /notificaciones/ciclo` (solo administración) | HU-NOT-02, HU-NOT-03 | Disponible |
 | Webhook de entrega | HU-NOT-17 | Disponible desde 0.6.0 |
 | `GET /notificaciones/estado` con paginación y filtros | HU-NOT-07, HU-NOT-08 | Disponible desde 0.6.0 |
-| Detalle de una notificación y marcarla como leída | HU-NOT-09, HU-NOT-10 | Sprint 3 |
+| `PATCH /notificaciones/estado/{id}/leida` | HU-NOT-10 | Disponible desde 0.7.0 |
+| `GET /notificaciones/estado/{id}` (detalle, con el estado del correo por destinatario) | HU-NOT-09 | Disponible desde 0.8.0 |
+| Correo a los destinatarios suscritos al tipo | HU-NOT-04 | Disponible desde 0.7.0 (interno: no cambia la respuesta) |
 | `POST /notificaciones/destinatarios` | HU-NOT-13 | Disponible |
 | `PUT`, `GET` y `PATCH /notificaciones/callbacks` (URL de entrega y su secreto) | HU-NOT-16 | Disponible |
 | Consultar y editar destinatarios | HU-NOT-14 y 15 | Sprint 4 |

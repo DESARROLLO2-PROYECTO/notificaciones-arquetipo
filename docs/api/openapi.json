@@ -1,6 +1,118 @@
 {
   "components": {
     "schemas": {
+      "AcumulacionPedidosRequest": {
+        "additionalProperties": false,
+        "description": "Acumulación de pedidos que detecta Inventario. RESUELTA y REPUESTO la resuelven.\n\nNotificaciones no compara `cantidadPedidos` con `umbral`: el emisor decide cuándo hay\nacumulación (HU-NOT-06).",
+        "examples": [
+          {
+            "cantidadPedidos": 120,
+            "evento": "DETECTADA",
+            "tipo": "ACUMULACION_PEDIDOS",
+            "umbral": 100
+          },
+          {
+            "cantidadPedidos": 40,
+            "evento": "RESUELTA",
+            "tipo": "ACUMULACION_PEDIDOS",
+            "umbral": 100
+          }
+        ],
+        "properties": {
+          "cantidadPedidos": {
+            "description": "Pedidos acumulados, entero de 0 a 1.000.000",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Cantidadpedidos",
+            "type": "integer"
+          },
+          "evento": {
+            "$ref": "#/components/schemas/EventoNotificacion",
+            "default": "DETECTADA",
+            "description": "DETECTADA activa la alerta; REPUESTO o RESUELTA la resuelven"
+          },
+          "tipo": {
+            "const": "ACUMULACION_PEDIDOS",
+            "description": "Solo la llave de inventario la emite",
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "description": "Umbral de acumulación, entero de 0 a 1.000.000",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Umbral",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tipo",
+          "cantidadPedidos",
+          "umbral"
+        ],
+        "title": "AcumulacionPedidosRequest",
+        "type": "object"
+      },
+      "AlertaResponse": {
+        "properties": {
+          "activa": {
+            "title": "Activa",
+            "type": "boolean"
+          },
+          "clave": {
+            "title": "Clave",
+            "type": "string"
+          },
+          "fechaExpiracion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaexpiracion"
+          },
+          "fechaResolucion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecharesolucion"
+          },
+          "motivoResolucion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMISOR",
+                  "EXPIRACION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivoresolucion"
+          }
+        },
+        "required": [
+          "clave",
+          "activa",
+          "fechaExpiracion",
+          "fechaResolucion",
+          "motivoResolucion"
+        ],
+        "title": "AlertaResponse",
+        "type": "object"
+      },
       "CallbackGuardadoResponse": {
         "properties": {
           "id": {
@@ -177,6 +289,42 @@
         "title": "CondicionUrgenteRequest",
         "type": "object"
       },
+      "CorreoResponse": {
+        "properties": {
+          "correo": {
+            "title": "Correo",
+            "type": "string"
+          },
+          "fallido": {
+            "title": "Fallido",
+            "type": "boolean"
+          },
+          "fechaEnvio": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaenvio"
+          },
+          "intentos": {
+            "title": "Intentos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "correo",
+          "fechaEnvio",
+          "intentos",
+          "fallido"
+        ],
+        "title": "CorreoResponse",
+        "type": "object"
+      },
       "CrearNotificacionRequest": {
         "additionalProperties": false,
         "description": "Evento de stock bajo. REPUESTO y RESUELTA llevan los mismos datos de la activación.",
@@ -268,6 +416,220 @@
           "mensaje"
         ],
         "title": "DestinatarioIdResponse",
+        "type": "object"
+      },
+      "DetalleNotificacionResponse": {
+        "properties": {
+          "alerta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertaResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cantidadPedidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidadpedidos"
+          },
+          "codigoCondicion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigocondicion"
+          },
+          "correos": {
+            "items": {
+              "$ref": "#/components/schemas/CorreoResponse"
+            },
+            "title": "Correos",
+            "type": "array"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "destino": {
+            "title": "Destino",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "fechaEntrega": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaentrega"
+          },
+          "fechaLectura": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechalectura"
+          },
+          "fechaPublicacion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechapublicacion"
+          },
+          "fechaRegistro": {
+            "format": "date-time",
+            "title": "Fecharegistro",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intentosEntrega": {
+            "title": "Intentosentrega",
+            "type": "integer"
+          },
+          "intentosPublicacion": {
+            "title": "Intentospublicacion",
+            "type": "integer"
+          },
+          "leida": {
+            "title": "Leida",
+            "type": "boolean"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "productoId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productoid"
+          },
+          "proximoIntentoEntrega": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximointentoentrega"
+          },
+          "stockActual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockactual"
+          },
+          "stockMinimo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockminimo"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umbral"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "destino",
+          "mensaje",
+          "fechaRegistro",
+          "estado",
+          "leida",
+          "fechaPublicacion",
+          "intentosPublicacion",
+          "fechaEntrega",
+          "intentosEntrega",
+          "proximoIntentoEntrega",
+          "fechaLectura",
+          "correos",
+          "alerta"
+        ],
+        "title": "DetalleNotificacionResponse",
         "type": "object"
       },
       "EquipoIn": {
@@ -863,7 +1225,7 @@
     },
     "description": "Módulo de **Notificaciones** del software de fabricación de Cutit Saws. Inventario y Fabricación\nle reportan eventos (por ejemplo, stock bajo) y el módulo los registra, evita duplicados, los\npublica en una cola interna y los entrega al equipo destino.\n\n## Autenticación\n\nToda solicitud (excepto `/health` y esta documentación) lleva la llave del equipo en el header\n`X-API-Key`. Cada llave tiene un rol (`inventario`, `fabricacion` o `notificaciones`) y solo puede\nemitir los tipos de su rol. Una llave enviada en la URL o en el cuerpo se ignora. Las llaves las\nentrega Notificaciones por un canal privado y se guardan solo como hash.\n\n## Convenciones\n\n- JSON en `camelCase`; fechas en UTC con formato ISO 8601.\n- Un evento `DETECTADA` repetido mientras la alerta sigue activa **no** crea otra notificación:\n  responde `200` con el id existente y `duplicada: true`. Es seguro reintentar.\n- Errores: `401` y `403` responden `{\"mensaje\": \"Acceso denegado\"}`; `422` lista los campos con\n  problema; `500` no expone detalles internos.\n- Los mensajes de error no cambian entre versiones menores: puede comparar contra ellos.\n\n## Entrega al equipo destino\n\nCada notificación se publica en una cola interna y se entrega por **webhook** a la URL que el\nequipo registre (ver `webhooks` y HU-NOT-16/17). Desde el Sprint 3 las entregas llevan firma\nHMAC; el receptor debe ignorar las repetidas usando `X-Notification-Id`.",
     "title": "API de Notificaciones",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1082,7 +1444,7 @@
     },
     "/notificaciones": {
       "post": {
-        "description": "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, `stockMinimo`) y fabricacion para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`), no crea otra: responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en condición urgente; el reenvío no renueva ese plazo.\n- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\nLa notificación se publica en la cola del destino después de registrarla; si la cola no está disponible, la respuesta sigue siendo `201` y se reintenta en el ciclo.",
+        "description": "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, `stockMinimo`) y ACUMULACION_PEDIDOS (`cantidadPedidos`, `umbral`), y fabricacion para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`; la acumulación de pedidos tiene una sola alerta), no crea otra: responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en condición urgente y acumulación de pedidos; el reenvío no renueva ese plazo. Notificaciones no compara `cantidadPedidos` con `umbral`.\n- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\nLa notificación se publica en la cola del destino después de registrarla; si la cola no está disponible, la respuesta sigue siendo `201` y se reintenta en el ciclo.",
         "operationId": "crearNotificacion",
         "requestBody": {
           "content": {
@@ -1094,6 +1456,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/CondicionUrgenteRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AcumulacionPedidosRequest"
                   }
                 ],
                 "title": "Body"
@@ -1233,7 +1598,7 @@
             "APIKeyHeader": []
           }
         ],
-        "summary": "Registrar o resolver una notificación de stock bajo o condición urgente",
+        "summary": "Registrar o resolver una notificación",
         "tags": [
           "notificaciones"
         ]
@@ -1910,6 +2275,97 @@
           }
         ],
         "summary": "Consultar el listado de notificaciones",
+        "tags": [
+          "notificaciones"
+        ]
+      }
+    },
+    "/notificaciones/estado/{id}": {
+      "get": {
+        "description": "Devuelve todos los campos del listado y además la publicación (`fechaPublicacion`, `intentosPublicacion`), la entrega (`fechaEntrega`, `intentosEntrega`, `proximoIntentoEntrega`), `fechaLectura`, los `correos` y la `alerta`. Los datos que aún no existen (entrega, lectura) llegan como `null`.\n\nEl `id` debe ser un UUID de 36 caracteres. Solo se ve la notificación si su destino corresponde al rol de la API Key (la de administración ve todas); si no, responde `404` igual que si no existiera. La consulta no marca la notificación como leída.",
+        "operationId": "consultarDetalleNotificacion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleNotificacionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Notificación no encontrada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible consultar las notificaciones, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar el detalle de una notificación",
         "tags": [
           "notificaciones"
         ]

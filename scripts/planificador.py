@@ -115,10 +115,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(
         level=ajustes.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
-    from app.api.deps import get_servicio_correo, get_servicio_notificaciones
+    from app.api.deps import construir_servicio_notificaciones, get_servicio_correo
     from app.infrastructure.broker import cerrar_publicador
 
-    servicio = get_servicio_notificaciones()
+    servicio = construir_servicio_notificaciones()
     if args.una_vez:
         try:
             return 0 if un_ciclo(servicio, None) else 1
