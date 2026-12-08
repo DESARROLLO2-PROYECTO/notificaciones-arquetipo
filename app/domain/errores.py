@@ -83,3 +83,6 @@ class ClaveAlertaFaltante(ErrorDominio):
 
 class ErrorConcurrenciaAlerta(Exception):
     """Lanzada por el repositorio/UoW cuando choca el índice único parcial en Postgres."""
+
+class NotificacionNoEncontrada(Exception):
+    """No existe, o su destino no corresponde al rol de la API Key (se tratan igual)."""

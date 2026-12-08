@@ -87,6 +87,9 @@ class NuevoDestinatario:
 
 class DestinatarioRepository(Protocol):
     def crear(self, destinatario: NuevoDestinatario) -> int: ...
+    def listar_correos_por_tipo(self, tipo_codigo: str) -> list[str]:
+        """Correos de los destinatarios activos suscritos al tipo, por orden de alta."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -228,6 +231,26 @@ class NotificacionRepository(Protocol):
         """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
         ...
 
+    def obtener_visible(
+        self, id: UUID, equipo_destino_id: int | None
+    ) -> Notificacion | None:
+        """Como `obtener`, pero solo si el destino coincide; None = admin (todas).
+
+        Devuelve None tanto si no existe como si pertenece a otro destino, para no revelar
+        su existencia. Solo lectura: no bloquea ni modifica la fila.
+        """
+        ...
+
+
+"""
+Listado ENUM de motivos válidos para la resolución de la alerta
+"""
+
+
+class ResolucionAlerta(StrEnum):
+    EMISOR = "EMISOR"
+    EXPIRACION = "EXPIRACION"
+
 
 """
 Clases de item y listado para retorno paginado y filtrado de notificaciones
@@ -256,14 +279,35 @@ class ListadoNotificaciones:
     mensaje: str | None = None
 
 
-"""
-Listado ENUM de motivos válidos para la resolución de la alerta
-"""
+@dataclass(frozen=True)
+class CorreoNotificacion:
+    correo: str
+    fecha_envio: datetime | None
+    intentos: int
+    fallido: bool
 
 
-class ResolucionAlerta(StrEnum):
-    EMISOR = "EMISOR"
-    EXPIRACION = "EXPIRACION"
+@dataclass(frozen=True)
+class AlertaDetalle:
+    clave: str
+    activa: bool
+    fecha_expiracion: datetime | None
+    fecha_resolucion: datetime | None
+    motivo_resolucion: ResolucionAlerta | None
+
+
+@dataclass(frozen=True)
+class DetalleNotificacion:
+    item: ItemNotificacion
+    fecha_publicacion: datetime | None
+    intentos_publicacion: int
+    fecha_entrega: datetime | None  # None si aún no se entregó
+    intentos_entrega: int
+    proximo_intento_entrega: datetime | None
+    fecha_lectura: datetime | None  # None si no se ha leído
+    correos: list[CorreoNotificacion]
+    alerta: AlertaDetalle | None  # None si la notificación no generó alerta
+
 
 
 @dataclass(frozen=True)
@@ -289,7 +333,9 @@ class AlertaRepository(Protocol):
     ) -> list[Alerta]:
         """Cierra con motivo EXPIRACION las vencidas en una sola sentencia atómica."""
         ...
-
+    def obtener_por_notificacion(self, notificacion_id: UUID) -> Alerta | None:
+        """La alerta asociada a la notificación (la más reciente), o None si no tiene."""
+        ...
 
 """
 Permite garantizar unicidad de transacción
