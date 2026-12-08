@@ -206,6 +206,16 @@ class EnvioCorreoRepo:
     def __init__(self, session: Session) -> None:
         self._s = session
 
+    def listar_por_notificacion(self, notificacion_id: UUID) -> list[puertos.EstadoCorreo]:
+        e, d = m.EnvioCorreo, m.Destinatario
+        filas = self._s.execute(
+            select(d.email, e.enviado_at, e.intentos, e.fallido)
+            .join(d, d.id == e.destinatario_id)
+            .where(e.notificacion_id == notificacion_id)
+            .order_by(d.id)
+        ).all()
+        return [puertos.EstadoCorreo(*fila) for fila in filas]
+
     def programar(
         self,
         notificacion_id: UUID,
@@ -573,6 +583,15 @@ class NotificacionRepo:
             .returning(m.Notificacion.intentos_entrega)
         ).scalar_one()
 
+    def obtener_visible(
+        self, id: UUID, equipo_destino_id: int | None
+    ) -> puertos.Notificacion | None:
+        stmt = select(m.Notificacion).where(m.Notificacion.id == id)
+        if equipo_destino_id is not None:  # None = API Key de administración
+            stmt = stmt.where(m.Notificacion.equipo_destino_id == equipo_destino_id)
+        r = self._s.scalar(stmt)
+        return None if r is None else _notificacion_a_dominio(r)
+
 
 def _alerta_a_dominio(r: m.Alerta) -> puertos.Alerta:
     return puertos.Alerta(
@@ -654,6 +673,15 @@ class AlertaRepo:
             ).returning(m.Alerta)
         ).all()
         return [_alerta_a_dominio(r) for r in filas]
+
+    def obtener_por_notificacion(self, notificacion_id: UUID) -> puertos.Alerta | None:
+        r = self._s.scalar(
+            select(m.Alerta)
+            .where(m.Alerta.notificacion_id == notificacion_id)
+            .order_by(m.Alerta.creada_at.desc())
+            .limit(1)
+        )
+        return None if r is None else _alerta_a_dominio(r)
 
 
 class SqlAlchemyUnitOfWork:

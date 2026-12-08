@@ -46,10 +46,17 @@ _ESTADOS: dict[type[ErrorDominio], int] = {
 }
 
 
+def _estado_de(e: ErrorDominio) -> int:
+    for clase in type(e).__mro__:  # la más específica primero
+        if clase in _ESTADOS:
+            return _ESTADOS[clase]
+    return 500
+
+
 # Atrapa errores 500 de error de tipado
 def _error_dominio(_: Request, e: Exception) -> JSONResponse:
     assert isinstance(e, ErrorDominio)
-    status_code = _ESTADOS.get(type(e), 500)
+    status_code = _estado_de(e)
     if isinstance(e, DestinatarioDuplicado):
         return JSONResponse({"id": e.destinatario_id, "mensaje": e.mensaje}, status_code=409)
     if isinstance(e, TipoDestinatarioInvalido):
@@ -135,7 +142,7 @@ def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
         mensaje = MENSAJE_ERROR_CALLBACK
     elif ruta_path == "/notificaciones":
         mensaje = "No fue posible registrar la notificación, intente de nuevo"
-    elif ruta_path == "/notificaciones/estado":
+    elif ruta_path in ("/notificaciones/estado", "/notificaciones/estado/{id}"):
         mensaje = notificaciones.MENSAJE_ERROR_CONSULTA
     elif (
         request.method == "PATCH"

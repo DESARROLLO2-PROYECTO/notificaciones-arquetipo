@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from math import ceil
@@ -13,7 +13,7 @@ from app.domain.errores import (
     ColaNoDisponible,
     ErrorConcurrenciaAlerta,
     NoAutorizado,
-    NoEncontrado,
+    NotificacionNoEncontrada,
     TipoNotificacionInvalido,
 )
 from app.domain.puertos import (
@@ -442,6 +442,22 @@ class ServicioNotificaciones:
             mensaje=mensaje,
         )
 
+    def consultar_detalle(
+        self,
+        id: UUID,
+        equipo_destino_id: int | None,  # None = API Key de administración
+    ) -> puertos.DetalleNotificacion:
+        ahora = datetime.now(UTC)
+        with self._uow_factory() as uow:
+            n = uow.notificaciones.obtener_visible(id, equipo_destino_id)
+            if n is None:
+                # Criterios 3 y 4: misma respuesta para no revelar que existe.
+                raise NotificacionNoEncontrada()
+            destino = self._nombre_destino(uow, n.equipo_destino_id)
+            alerta = uow.alertas.obtener_por_notificacion(n.id)
+            correos = uow.envios_correo.listar_por_notificacion(n.id)
+        return _a_detalle(n, destino, alerta, correos, ahora)
+
     def marcar_leida(self, id: UUID, equipo_destino_id: int | None) -> None:
         with self._uow_factory() as uow:
             notificacion = uow.notificaciones.obtener(id)
@@ -449,7 +465,7 @@ class ServicioNotificaciones:
                 equipo_destino_id is not None
                 and notificacion.equipo_destino_id != equipo_destino_id
             ):
-                raise NoEncontrado("Notificación no encontrada")
+                raise NotificacionNoEncontrada()
 
             uow.notificaciones.marcar_leida(id, datetime.now(UTC))
             uow.commit()
@@ -467,6 +483,51 @@ def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
         estado=calcular_estado(n),
         leida=n.leida_at is not None,
         datos=_datos_por_tipo(n.tipo, n.payload),
+    )
+
+
+def _utc(fecha: datetime | None) -> datetime | None:
+    return None if fecha is None else fecha.astimezone(UTC)
+
+
+def _a_detalle(
+    n: puertos.Notificacion,
+    destino: str,
+    alerta: puertos.Alerta | None,
+    correos: list[puertos.EstadoCorreo],
+    ahora: datetime,
+) -> puertos.DetalleNotificacion:
+    return puertos.DetalleNotificacion(
+        item=_a_item(n, destino),
+        fecha_publicacion=_utc(n.publicada_at),
+        intentos_publicacion=n.intentos_publicacion,
+        fecha_entrega=_utc(n.entregada_at),
+        intentos_entrega=n.intentos_entrega,
+        proximo_intento_entrega=_utc(n.proximo_intento_entrega_at),
+        fecha_lectura=_utc(n.leida_at),
+        correos=[replace(c, fecha_envio=_utc(c.fecha_envio)) for c in correos],
+        alerta=None if alerta is None else _a_alerta_detalle(alerta, ahora),
+    )
+
+
+def _a_alerta_detalle(a: puertos.Alerta, ahora: datetime) -> puertos.AlertaDetalle:
+    # Vencida pero aún sin barrer por el ciclo:
+    # se presenta ya como expirada, sin escribir en un GET.
+    vencida_sin_cerrar = a.cerrada_at is None and a.expira_at is not None and a.expira_at <= ahora
+    if vencida_sin_cerrar:
+        return puertos.AlertaDetalle(
+            clave=a.clave,
+            activa=False,
+            fecha_expiracion=_utc(a.expira_at),
+            fecha_resolucion=_utc(a.expira_at),
+            motivo_resolucion=ResolucionAlerta.EXPIRACION,
+        )
+    return puertos.AlertaDetalle(
+        clave=a.clave,
+        activa=a.cerrada_at is None,
+        fecha_expiracion=_utc(a.expira_at),
+        fecha_resolucion=_utc(a.cerrada_at),
+        motivo_resolucion=a.motivo_resolucion,
     )
 
 
