@@ -5,7 +5,7 @@ Para los equipos de **Inventario** y **Fabricación** (y cualquiera que integre 
 - Contrato: [`openapi.json`](openapi.json) (OpenAPI 3.1). Se genera del código y una prueba falla si
   queda desactualizado: `uv run python -m scripts.exportar_openapi`.
 - Documentación interactiva: `/docs` (Swagger UI) y `/redoc` en el servidor.
-- Versión actual del contrato: **0.8.0**.
+- Versión actual del contrato: **0.9.0**.
 
 Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `openapi-generator`.
 
@@ -28,10 +28,15 @@ Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `opena
    |---|---|
    | `201` | Notificación registrada y alerta activada |
    | `200` + `duplicada: true` | Ya había una alerta activa: no se crea otra. Es seguro reintentar |
-   | `200` «Alerta resuelta correctamente» | Llegó `REPUESTO` o `RESUELTA` y se cerró la alerta |
+   | `200` "Alerta resuelta correctamente" | Llegó `REPUESTO` o `RESUELTA` y se cerró la alerta |
    | `401` | Llave ausente, inválida o desactivada |
    | `403` | La llave es válida pero su rol no emite ese tipo |
    | `422` | Datos inválidos; `errores` lista cada campo |
+
+   `stockActual` y `stockMinimo` aceptan números con o sin decimales, de 0 a 1.000.000 (desde
+   0.9.0). Se guardan redondeados a 4 decimales: `75.256789` queda como `75.2568`. Un entero se
+   sigue guardando como entero. Notificaciones no compara las dos cantidades: registra lo que el
+   emisor reporta.
 
 3. **Cuando el artículo se reponga**, envíe el mismo cuerpo con `"evento": "REPUESTO"`. Un nuevo
    `DETECTADA` volverá a notificar.
@@ -67,7 +72,7 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 
 | Endpoint | Historia | Estado |
 |---|---|---|
-| `POST /notificaciones` (stock bajo, resolver alertas) | HU-NOT-01, HU-NOT-02 | Disponible |
+| `POST /notificaciones` (stock bajo, resolver alertas) | HU-NOT-01, HU-NOT-02 | Disponible; existencias con decimales desde 0.9.0 |
 | `POST /notificaciones` con `CONDICION_URGENTE` (llave de fabricacion) | HU-NOT-05 | Disponible |
 | `POST /notificaciones` con `ACUMULACION_PEDIDOS` (llave de inventario) | HU-NOT-06 | Disponible desde 0.8.0 |
 | Publicación en la cola del destino | HU-NOT-03 | Disponible (interna: no cambia la respuesta) |

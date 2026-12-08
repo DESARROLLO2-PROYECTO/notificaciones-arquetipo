@@ -444,7 +444,7 @@ def _hu01_criterio4(c: Contexto, llave: str, var: str, corrida: str) -> None:
         ("productoId de más de 50 caracteres", _stock("A" * 51)),
         ("nombre vacío", _stock(p, nombre="")),
         ("nombre de más de 100 caracteres", _stock(p, nombre="N" * 101)),
-        ("stockActual con decimales", _stock(p, stockActual=4.5)),
+        ("stockActual con texto en vez de número", _stock(p, stockActual="4,5")),
         ("stockMinimo negativo", _stock(p, stockMinimo=-1)),
         ("stockActual mayor a 1.000.000", _stock(p, stockActual=1_000_001)),
         ("tipo fuera del catálogo", _stock(p, tipo="NO_EXISTE")),
