@@ -115,7 +115,6 @@ class DestinatarioRepository(Protocol):
     ) -> tuple[list[DestinatarioListado], int]: ...
 
 
-
 @dataclass(frozen=True)
 class EnvioCorreo:
     notificacion_id: UUID
