@@ -1,6 +1,66 @@
 {
   "components": {
     "schemas": {
+      "AlertaResponse": {
+        "properties": {
+          "activa": {
+            "title": "Activa",
+            "type": "boolean"
+          },
+          "clave": {
+            "title": "Clave",
+            "type": "string"
+          },
+          "fechaExpiracion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaexpiracion"
+          },
+          "fechaResolucion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecharesolucion"
+          },
+          "motivoResolucion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMISOR",
+                  "EXPIRACION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivoresolucion"
+          }
+        },
+        "required": [
+          "clave",
+          "activa",
+          "fechaExpiracion",
+          "fechaResolucion",
+          "motivoResolucion"
+        ],
+        "title": "AlertaResponse",
+        "type": "object"
+      },
       "CallbackGuardadoResponse": {
         "properties": {
           "id": {
@@ -177,6 +237,42 @@
         "title": "CondicionUrgenteRequest",
         "type": "object"
       },
+      "CorreoResponse": {
+        "properties": {
+          "correo": {
+            "title": "Correo",
+            "type": "string"
+          },
+          "fallido": {
+            "title": "Fallido",
+            "type": "boolean"
+          },
+          "fechaEnvio": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaenvio"
+          },
+          "intentos": {
+            "title": "Intentos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "correo",
+          "fechaEnvio",
+          "intentos",
+          "fallido"
+        ],
+        "title": "CorreoResponse",
+        "type": "object"
+      },
       "CrearNotificacionRequest": {
         "additionalProperties": false,
         "description": "Evento de stock bajo. REPUESTO y RESUELTA llevan los mismos datos de la activación.",
@@ -268,6 +364,220 @@
           "mensaje"
         ],
         "title": "DestinatarioIdResponse",
+        "type": "object"
+      },
+      "DetalleNotificacionResponse": {
+        "properties": {
+          "alerta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertaResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cantidadPedidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidadpedidos"
+          },
+          "codigoCondicion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigocondicion"
+          },
+          "correos": {
+            "items": {
+              "$ref": "#/components/schemas/CorreoResponse"
+            },
+            "title": "Correos",
+            "type": "array"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "destino": {
+            "title": "Destino",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "fechaEntrega": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaentrega"
+          },
+          "fechaLectura": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechalectura"
+          },
+          "fechaPublicacion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechapublicacion"
+          },
+          "fechaRegistro": {
+            "format": "date-time",
+            "title": "Fecharegistro",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intentosEntrega": {
+            "title": "Intentosentrega",
+            "type": "integer"
+          },
+          "intentosPublicacion": {
+            "title": "Intentospublicacion",
+            "type": "integer"
+          },
+          "leida": {
+            "title": "Leida",
+            "type": "boolean"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "productoId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productoid"
+          },
+          "proximoIntentoEntrega": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximointentoentrega"
+          },
+          "stockActual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockactual"
+          },
+          "stockMinimo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockminimo"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umbral"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "destino",
+          "mensaje",
+          "fechaRegistro",
+          "estado",
+          "leida",
+          "fechaPublicacion",
+          "intentosPublicacion",
+          "fechaEntrega",
+          "intentosEntrega",
+          "proximoIntentoEntrega",
+          "fechaLectura",
+          "correos",
+          "alerta"
+        ],
+        "title": "DetalleNotificacionResponse",
         "type": "object"
       },
       "EquipoIn": {
@@ -1910,6 +2220,97 @@
           }
         ],
         "summary": "Consultar el listado de notificaciones",
+        "tags": [
+          "notificaciones"
+        ]
+      }
+    },
+    "/notificaciones/estado/{id}": {
+      "get": {
+        "description": "Devuelve todos los campos del listado y además la publicación (`fechaPublicacion`, `intentosPublicacion`), la entrega (`fechaEntrega`, `intentosEntrega`, `proximoIntentoEntrega`), `fechaLectura`, los `correos` y la `alerta`. Los datos que aún no existen (entrega, lectura) llegan como `null`.\n\nEl `id` debe ser un UUID de 36 caracteres. Solo se ve la notificación si su destino corresponde al rol de la API Key (la de administración ve todas); si no, responde `404` igual que si no existiera. La consulta no marca la notificación como leída.",
+        "operationId": "consultarDetalleNotificacion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleNotificacionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Notificación no encontrada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "errores": [
+                    {
+                      "campo": "stockActual",
+                      "error": "Input should be greater than or equal to 0"
+                    }
+                  ],
+                  "mensaje": "Los datos enviados no cumplen las reglas establecidas"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos no cumplen las reglas; `errores` indica cada campo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible consultar las notificaciones, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar el detalle de una notificación",
         "tags": [
           "notificaciones"
         ]

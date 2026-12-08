@@ -417,7 +417,7 @@ class ServicioNotificaciones:
                 n = uow.notificaciones.obtener_visible(id, equipo_destino_id)
                 if n is None:
                     # Criterios 3 y 4: misma respuesta para no revelar que existe.
-                    raise NotificacionNoEncontrada(str(id))
+                    raise NotificacionNoEncontrada()
                 destino = self._nombre_destino(uow, n.equipo_destino_id)
                 alerta = uow.alertas.obtener_por_notificacion(n.id)
                 correos: list[puertos.CorreoNotificacion] = []  # PENDIENTE: ver nota

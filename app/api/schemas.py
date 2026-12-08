@@ -359,3 +359,28 @@ class ListadoNotificacionesResponse(BaseModel):
     totalPaginas: int
     total: int
     mensaje: str | None = None
+
+class CorreoResponse(BaseModel):
+    correo: str
+    fechaEnvio: datetime | None
+    intentos: int
+    fallido: bool
+
+
+class AlertaResponse(BaseModel):
+    clave: str
+    activa: bool
+    fechaExpiracion: datetime | None
+    fechaResolucion: datetime | None
+    motivoResolucion: Literal["EMISOR", "EXPIRACION"] | None
+
+
+class DetalleNotificacionResponse(ItemNotificacionResponse):
+    fechaPublicacion: datetime | None
+    intentosPublicacion: int
+    fechaEntrega: datetime | None  # null si aún no se entregó
+    intentosEntrega: int
+    proximoIntentoEntrega: datetime | None
+    fechaLectura: datetime | None  # null si no se ha leído
+    correos: list[CorreoResponse]
+    alerta: AlertaResponse | None

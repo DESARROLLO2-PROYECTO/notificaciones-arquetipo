@@ -1,6 +1,9 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+import logging
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response, status, Path
 from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime, BeforeValidator
 
@@ -15,14 +18,19 @@ from app.api.schemas import (
     MensajeResponse,
     NotificacionCreadaResponse,
     NotificacionDuplicadaResponse,
+    AlertaResponse,
+    CorreoResponse,
+    DetalleNotificacionResponse,
 )
 from app.domain.autenticacion_service import Identidad
 from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
 
+
 MENSAJE_ERROR_CONSULTA = "No fue posible consultar las notificaciones, intente de nuevo"
 
 router = APIRouter(prefix="/notificaciones")
+
 
 TipoFiltro = Literal[
     "STOCK_BAJO_INSUMO", "STOCK_BAJO_PRODUCTO", "CONDICION_URGENTE", "ACUMULACION_PEDIDOS"
@@ -39,6 +47,8 @@ def _validar_fecha_iso(valor: str) -> str:
 
 
 FechaFiltro = Annotated[AwareDatetime, BeforeValidator(_validar_fecha_iso)]
+
+_UUID_36 = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
 
 @router.post(
@@ -313,3 +323,70 @@ def listar_notificaciones(
         total=listado.total,
         mensaje=listado.mensaje,
     )
+
+@router.get(
+    "/estado/{id}",
+    status_code=status.HTTP_200_OK,
+    tags=["notificaciones"],
+    summary="Consultar el detalle de una notificación",
+    description=(
+        "Devuelve todos los campos del listado y además la publicación (`fechaPublicacion`, "
+        "`intentosPublicacion`), la entrega (`fechaEntrega`, `intentosEntrega`, "
+        "`proximoIntentoEntrega`), `fechaLectura`, los `correos` y la `alerta`. Los datos "
+        "que aún no existen (entrega, lectura) llegan como `null`.\n\n"
+        "El `id` debe ser un UUID de 36 caracteres. Solo se ve la notificación si su destino "
+        "corresponde al rol de la API Key (la de administración ve todas); si no, responde "
+        "`404` igual que si no existiera. La consulta no marca la notificación como leída."
+    ),
+    response_model=DetalleNotificacionResponse,
+    response_model_exclude_unset=True,  # conserva los null de entrega y lectura; omite los datos de otros tipos
+    responses={
+        **respuestas(401, 422),
+        404: {"model": ErrorResponse, "description": "Notificación no encontrada"},
+        500: {"model": ErrorResponse, "description": MENSAJE_ERROR_CONSULTA},
+    },
+)
+def consultar_detalle_notificacion(
+    id: Annotated[str, Path(pattern=_UUID_36)],  # noqa: A002
+    identidad: Annotated[Identidad, Depends(exigir_api_key)],
+    servicio: ServicioNotificacionesDep,
+):
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    d = servicio.consultar_detalle(UUID(id), destino_id)
+    i, a = d.item, d.alerta
+    return DetalleNotificacionResponse(
+            id=i.id,
+            tipo=i.tipo,
+            destino=i.destino,
+            mensaje=i.mensaje,
+            fechaRegistro=i.fecha_registro,
+            estado=i.estado,
+            leida=i.leida,
+            **i.datos,
+            fechaPublicacion=d.fecha_publicacion,
+            intentosPublicacion=d.intentos_publicacion,
+            fechaEntrega=d.fecha_entrega,
+            intentosEntrega=d.intentos_entrega,
+            proximoIntentoEntrega=d.proximo_intento_entrega,
+            fechaLectura=d.fecha_lectura,
+            correos=[
+                CorreoResponse(
+                    correo=c.correo,
+                    fechaEnvio=c.fecha_envio,
+                    intentos=c.intentos,
+                    fallido=c.fallido,
+                )
+                for c in d.correos
+            ],
+            alerta=None
+            if a is None
+            else AlertaResponse(
+                clave=a.clave,
+                activa=a.activa,
+                fechaExpiracion=a.fecha_expiracion,
+                fechaResolucion=a.fecha_resolucion,
+                motivoResolucion=(
+                    None if a.motivo_resolucion is None else a.motivo_resolucion.value
+                ),
+            ),
+        )

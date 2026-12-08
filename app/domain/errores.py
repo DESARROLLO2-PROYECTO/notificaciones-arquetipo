@@ -77,6 +77,12 @@ class CallbackNoRegistrado(NoEncontrado):
         super().__init__("El equipo no tiene un callback registrado")
 
 
+class NotificacionNoEncontrada(NoEncontrado):
+    """404: no existe, o su destino no corresponde al rol de la API Key (se tratan igual)."""
+
+    def __init__(self) -> None:
+        super().__init__("Notificación no encontrada")
+        
 class ClaveAlertaFaltante(ErrorDominio):
     """400"""
 
@@ -84,5 +90,4 @@ class ClaveAlertaFaltante(ErrorDominio):
 class ErrorConcurrenciaAlerta(Exception):
     """Lanzada por el repositorio/UoW cuando choca el índice único parcial en Postgres."""
 
-class NotificacionNoEncontrada(Exception):
-    """No existe, o su destino no corresponde al rol de la API Key (se tratan igual)."""
+
