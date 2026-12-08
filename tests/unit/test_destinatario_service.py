@@ -106,3 +106,33 @@ def test_correo_duplicado_conserva_el_id_del_existente(repositorios):
         servicio.registrar(INVENTARIO, "equipo@example.com", "Equipo", [STOCK.codigo])
 
     assert error.value.destinatario_id == 12
+
+
+def test_listar_filtra_por_equipo_y_estado_y_calcula_la_paginacion(repositorios):
+    repo, servicio = repositorios
+    repo.listar.return_value = ([], 25)
+
+    listado = servicio.listar(INVENTARIO, pagina=3, tamano=20, activo=False)
+
+    repo.listar.assert_called_once_with(
+        equipo_id=INVENTARIO.equipo_id, activo=False, limite=20, desplazamiento=40
+    )
+    assert listado.items == []
+    assert listado.pagina == 3
+    assert listado.tamano == 20
+    assert listado.total == 25
+    assert listado.total_paginas == 2
+    assert listado.mensaje is None
+
+
+def test_listar_administracion_sin_resultados(repositorios):
+    repo, servicio = repositorios
+    repo.listar.return_value = ([], 0)
+
+    listado = servicio.listar(ADMINISTRACION, pagina=1, tamano=20)
+
+    repo.listar.assert_called_once_with(equipo_id=None, activo=None, limite=20, desplazamiento=0)
+    assert listado.items == []
+    assert listado.total == 0
+    assert listado.total_paginas == 0
+    assert listado.mensaje == "No hay destinatarios registrados"
