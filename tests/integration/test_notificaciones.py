@@ -132,6 +132,23 @@ def test_registrar_notificacion_201(client):
     assert UUID(data["id"])  # Valida que 'id' sea un UUID válido
 
 
+def test_existencias_con_decimales_se_guardan_redondeadas_a_4(client):
+    cuerpo = _cuerpo(stockActual=75.256789, stockMinimo=12.5)
+
+    r = _post(client, cuerpo=cuerpo)
+
+    assert r.status_code == 201
+    listado = client.get(
+        "/notificaciones/estado",
+        params={"tipo": "STOCK_BAJO_INSUMO", "productoId": cuerpo["productoId"]},
+        headers={"X-API-Key": LLAVES["inventario"]},
+    )
+    (item,) = listado.json()["items"]
+    assert item["stockActual"] == 75.2568
+    assert item["stockMinimo"] == 12.5
+    assert "75.2568" in item["mensaje"]
+
+
 # --- Criterio 3: Alerta ya activa / reintento (HTTP 200) ---
 
 
@@ -195,7 +212,7 @@ def test_cuerpo_vacio_422(client):
         ({"nombre": ""}, "nombre"),
         ({"nombre": "x" * 101}, "nombre"),
         ({"stockActual": -1}, "stockActual"),
-        ({"stockActual": 10.5}, "stockActual"),
+        ({"stockActual": 1_000_000.5}, "stockActual"),
         ({"stockMinimo": 1_000_001}, "stockMinimo"),
         ({"evento": "INVALIDO"}, "evento"),
     ],
