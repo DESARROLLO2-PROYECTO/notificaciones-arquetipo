@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from math import ceil
 from typing import Any
 from uuid import UUID
@@ -61,11 +62,16 @@ class ServicioNotificaciones:
         publicador: puertos.Publicador,
         reintentar_entregas: Callable[[], int] | None = None,
         correo: ServicioCorreo | None = None,
+        diferir: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
+        """`diferir` recibe el envío del correo de una notificación nueva. La API lo deja para
+        después de responder, así el emisor no espera al proveedor de correo; sin él, se envía
+        en el momento."""
         self._uow_factory = uow_factory
         self._publicador = publicador
         self._reintentar_entregas = reintentar_entregas
         self._correo = correo
+        self._diferir = diferir
 
     def registrar_notificacion(
         self,
@@ -204,13 +210,24 @@ class ServicioNotificaciones:
         self._log_resultado(res)
         self._publicar_nueva(notificacion.id, tipo_notif.codigo, destino)
         if self._correo is not None:
-            try:
-                self._correo.enviar_nueva(notificacion, destinatarios)
-            except Exception:
-                logger.exception(
-                    "Falló el procesamiento del correo de la notificación %s", notificacion.id
-                )
+            envio = partial(self._enviar_correo, self._correo, notificacion, destinatarios)
+            if self._diferir is None:
+                envio()
+            else:
+                self._diferir(envio)
         return res
+
+    @staticmethod
+    def _enviar_correo(
+        correo: ServicioCorreo, notificacion: puertos.Notificacion, destinatarios: int
+    ) -> None:
+        """Nunca lanza: si falla, el envío sigue pendiente y el ciclo lo reintenta."""
+        try:
+            correo.enviar_nueva(notificacion, destinatarios)
+        except Exception:
+            logger.exception(
+                "Falló el procesamiento del correo de la notificación %s", notificacion.id
+            )
 
     def _publicar_nueva(self, id: UUID, tipo: str, destino: str) -> None:
         """Publica la recién registrada; si falla, nunca cambia el resultado de la solicitud."""

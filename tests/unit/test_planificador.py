@@ -126,7 +126,7 @@ def test_una_vez_ejecuta_un_ciclo_y_devuelve_su_resultado(entorno, monkeypatch):
     from app.api import deps
 
     servicio = ServicioFalso([({"alertas": 1}, []), ({}, ["alertas"])])
-    monkeypatch.setattr(deps, "get_servicio_notificaciones", lambda: servicio)
+    monkeypatch.setattr(deps, "construir_servicio_notificaciones", lambda: servicio)
 
     assert planificador.main(["--una-vez"]) == 0
     assert planificador.main(["--una-vez"]) == 1

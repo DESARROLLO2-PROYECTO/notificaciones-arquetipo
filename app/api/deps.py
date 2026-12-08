@@ -1,9 +1,9 @@
 """Inyección de dependencias: sesión → repo → servicio (raíz de composición)."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -87,10 +87,17 @@ def get_servicio_correo() -> ServicioCorreo:
     return ServicioCorreo(_uow, EnviadorBrevo(get_settings()))
 
 
-def get_servicio_notificaciones() -> ServicioNotificaciones:
+def construir_servicio_notificaciones(
+    diferir: Callable[[Callable[[], None]], None] | None = None,
+) -> ServicioNotificaciones:
     return ServicioNotificaciones(
-        _uow, _PublicadorPerezoso(), reintentar_entregas, get_servicio_correo()
+        _uow, _PublicadorPerezoso(), reintentar_entregas, get_servicio_correo(), diferir
     )
+
+
+def get_servicio_notificaciones(tareas: BackgroundTasks) -> ServicioNotificaciones:
+    """En la API, el correo de una notificación nueva se envía después de responder (HU-NOT-04)."""
+    return construir_servicio_notificaciones(tareas.add_task)
 
 
 ServicioNotificacionesDep = Annotated[ServicioNotificaciones, Depends(get_servicio_notificaciones)]

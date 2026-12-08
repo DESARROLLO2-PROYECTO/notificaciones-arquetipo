@@ -1085,3 +1085,29 @@ def test_un_tipo_sin_campo_clave_tiene_una_sola_alerta(uow: FakeUnitOfWork):
     assert segunda.duplicada is True
     assert segunda.notificacion_id == primera.notificacion_id
     assert len(uow.alertas_guardadas) == 1
+
+
+def test_el_correo_diferido_se_envia_despues_de_registrar_y_publicar(uow, caplog):
+    publicador = FakePublicador()
+    correo = MagicMock(spec=ServicioCorreo)
+    correo.programar.return_value = 1
+    correo.enviar_nueva.side_effect = RuntimeError("Brevo no responde")
+    pendientes = []
+    servicio = ServicioNotificaciones(
+        lambda: uow, publicador, correo=correo, diferir=pendientes.append
+    )
+
+    resultado = _registrar(servicio)
+
+    # El registro termina sin tocar al proveedor: el emisor no espera al correo.
+    assert resultado.resultado_log == "REGISTRADA"
+    assert publicador.publicados[0].notificacion_id == resultado.notificacion_id
+    correo.enviar_nueva.assert_not_called()
+    assert len(pendientes) == 1
+
+    pendientes[0]()  # lo que la API corre después de responder
+
+    correo.enviar_nueva.assert_called_once()
+    assert f"Falló el procesamiento del correo de la notificación {resultado.notificacion_id}" in (
+        caplog.messages
+    )
