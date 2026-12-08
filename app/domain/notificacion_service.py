@@ -1,16 +1,19 @@
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from math import ceil
 from typing import Any
 from uuid import UUID
 
 from app.domain import puertos
+from app.domain.correo_service import ServicioCorreo
 from app.domain.errores import (
     ColaNoDisponible,
     ErrorConcurrenciaAlerta,
     NoAutorizado,
+    NotificacionNoEncontrada,
     TipoNotificacionInvalido,
 )
 from app.domain.puertos import (
@@ -27,6 +30,8 @@ CLAVE_UNICA = "-"  # clave de la alerta de los tipos sin campo clave
 
 def armar_mensaje(tipo: str, datos: dict[str, Any]) -> str:
     """Texto legible de una notificación (máx. 200 caracteres); se calcula, no se guarda."""
+    if tipo == "ACUMULACION_PEDIDOS":
+        return _construir_mensaje(tipo, datos)
     if tipo == "CONDICION_URGENTE":
         texto = f"[{tipo}] {datos['codigoCondicion']}: {datos['descripcion']}"
     else:
@@ -56,10 +61,17 @@ class ServicioNotificaciones:
         uow_factory: Callable[[], puertos.UnitOfWork],
         publicador: puertos.Publicador,
         reintentar_entregas: Callable[[], int] | None = None,
+        correo: ServicioCorreo | None = None,
+        diferir: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
+        """`diferir` recibe el envío del correo de una notificación nueva. La API lo deja para
+        después de responder, así el emisor no espera al proveedor de correo; sin él, se envía
+        en el momento."""
         self._uow_factory = uow_factory
         self._publicador = publicador
         self._reintentar_entregas = reintentar_entregas
+        self._correo = correo
+        self._diferir = diferir
 
     def registrar_notificacion(
         self,
@@ -178,6 +190,9 @@ class ServicioNotificaciones:
                 )
             )
 
+            destinatarios = (
+                self._correo.programar(uow, notificacion) if self._correo is not None else 0
+            )
             # Si hay colisión concurrente aquí, uow.commit()
             # traduce IntegrityError -> ErrorConcurrenciaAlerta
             uow.commit()
@@ -194,7 +209,25 @@ class ServicioNotificaciones:
         )
         self._log_resultado(res)
         self._publicar_nueva(notificacion.id, tipo_notif.codigo, destino)
+        if self._correo is not None:
+            envio = partial(self._enviar_correo, self._correo, notificacion, destinatarios)
+            if self._diferir is None:
+                envio()
+            else:
+                self._diferir(envio)
         return res
+
+    @staticmethod
+    def _enviar_correo(
+        correo: ServicioCorreo, notificacion: puertos.Notificacion, destinatarios: int
+    ) -> None:
+        """Nunca lanza: si falla, el envío sigue pendiente y el ciclo lo reintenta."""
+        try:
+            correo.enviar_nueva(notificacion, destinatarios)
+        except Exception:
+            logger.exception(
+                "Falló el procesamiento del correo de la notificación %s", notificacion.id
+            )
 
     def _publicar_nueva(self, id: UUID, tipo: str, destino: str) -> None:
         """Publica la recién registrada; si falla, nunca cambia el resultado de la solicitud."""
@@ -274,14 +307,17 @@ class ServicioNotificaciones:
         self._log_resultado(res)
         return res
 
-    def ejecutar_ciclo(self) -> tuple[dict[str, int], list[str]]:
+    def ejecutar_ciclo(self, *, incluir_correo: bool = True) -> tuple[dict[str, int], list[str]]:
         """Corre las tareas del ciclo; una que falle no detiene a las demás.
 
         Devuelve el resumen por tarea y los nombres de las tareas que fallaron.
         """
         resumen: dict[str, int] = {}
         errores: list[str] = []
-        for nombre, tarea in self._tareas_ciclo():
+        tareas = self._tareas_ciclo()
+        if incluir_correo and self._correo is not None:
+            tareas = (*tareas, ("correos", self._correo.reintentar))
+        for nombre, tarea in tareas:
             try:
                 resumen[nombre] = tarea()
             except Exception:
@@ -406,6 +442,34 @@ class ServicioNotificaciones:
             mensaje=mensaje,
         )
 
+    def consultar_detalle(
+        self,
+        id: UUID,
+        equipo_destino_id: int | None,  # None = API Key de administración
+    ) -> puertos.DetalleNotificacion:
+        ahora = datetime.now(UTC)
+        with self._uow_factory() as uow:
+            n = uow.notificaciones.obtener_visible(id, equipo_destino_id)
+            if n is None:
+                # Criterios 3 y 4: misma respuesta para no revelar que existe.
+                raise NotificacionNoEncontrada()
+            destino = self._nombre_destino(uow, n.equipo_destino_id)
+            alerta = uow.alertas.obtener_por_notificacion(n.id)
+            correos = uow.envios_correo.listar_por_notificacion(n.id)
+        return _a_detalle(n, destino, alerta, correos, ahora)
+
+    def marcar_leida(self, id: UUID, equipo_destino_id: int | None) -> None:
+        with self._uow_factory() as uow:
+            notificacion = uow.notificaciones.obtener(id)
+            if notificacion is None or (
+                equipo_destino_id is not None
+                and notificacion.equipo_destino_id != equipo_destino_id
+            ):
+                raise NotificacionNoEncontrada()
+
+            uow.notificaciones.marcar_leida(id, datetime.now(UTC))
+            uow.commit()
+
 
 def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
     if not isinstance(n.payload, dict):
@@ -419,6 +483,51 @@ def _a_item(n: puertos.Notificacion, destino: str) -> puertos.ItemNotificacion:
         estado=calcular_estado(n),
         leida=n.leida_at is not None,
         datos=_datos_por_tipo(n.tipo, n.payload),
+    )
+
+
+def _utc(fecha: datetime | None) -> datetime | None:
+    return None if fecha is None else fecha.astimezone(UTC)
+
+
+def _a_detalle(
+    n: puertos.Notificacion,
+    destino: str,
+    alerta: puertos.Alerta | None,
+    correos: list[puertos.EstadoCorreo],
+    ahora: datetime,
+) -> puertos.DetalleNotificacion:
+    return puertos.DetalleNotificacion(
+        item=_a_item(n, destino),
+        fecha_publicacion=_utc(n.publicada_at),
+        intentos_publicacion=n.intentos_publicacion,
+        fecha_entrega=_utc(n.entregada_at),
+        intentos_entrega=n.intentos_entrega,
+        proximo_intento_entrega=_utc(n.proximo_intento_entrega_at),
+        fecha_lectura=_utc(n.leida_at),
+        correos=[replace(c, fecha_envio=_utc(c.fecha_envio)) for c in correos],
+        alerta=None if alerta is None else _a_alerta_detalle(alerta, ahora),
+    )
+
+
+def _a_alerta_detalle(a: puertos.Alerta, ahora: datetime) -> puertos.AlertaDetalle:
+    # Vencida pero aún sin barrer por el ciclo:
+    # se presenta ya como expirada, sin escribir en un GET.
+    vencida_sin_cerrar = a.cerrada_at is None and a.expira_at is not None and a.expira_at <= ahora
+    if vencida_sin_cerrar:
+        return puertos.AlertaDetalle(
+            clave=a.clave,
+            activa=False,
+            fecha_expiracion=_utc(a.expira_at),
+            fecha_resolucion=_utc(a.expira_at),
+            motivo_resolucion=ResolucionAlerta.EXPIRACION,
+        )
+    return puertos.AlertaDetalle(
+        clave=a.clave,
+        activa=a.cerrada_at is None,
+        fecha_expiracion=_utc(a.expira_at),
+        fecha_resolucion=_utc(a.cerrada_at),
+        motivo_resolucion=a.motivo_resolucion,
     )
 
 

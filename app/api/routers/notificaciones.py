@@ -1,14 +1,18 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime, BeforeValidator
 
 from app.api.contrato import respuestas
 from app.api.deps import ServicioNotificacionesDep
 from app.api.schemas import (
+    AlertaResponse,
     CicloResponse,
+    CorreoResponse,
     CrearNotificacionBody,
+    DetalleNotificacionResponse,
     ErrorResponse,
     ItemNotificacionResponse,
     ListadoNotificacionesResponse,
@@ -21,8 +25,11 @@ from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
 
 MENSAJE_ERROR_CONSULTA = "No fue posible consultar las notificaciones, intente de nuevo"
+RUTA_MARCAR_LEIDA = "/estado/{id}/leida"
+MENSAJE_ERROR_MARCAR_LEIDA = "No fue posible marcar la notificación, intente de nuevo"
 
 router = APIRouter(prefix="/notificaciones")
+
 
 TipoFiltro = Literal[
     "STOCK_BAJO_INSUMO", "STOCK_BAJO_PRODUCTO", "CONDICION_URGENTE", "ACUMULACION_PEDIDOS"
@@ -40,21 +47,30 @@ def _validar_fecha_iso(valor: str) -> str:
 
 FechaFiltro = Annotated[AwareDatetime, BeforeValidator(_validar_fecha_iso)]
 
+_MENSAJE_DUPLICADA = {
+    "CONDICION_URGENTE": "Ya existe una alerta activa para esta condición",
+    "ACUMULACION_PEDIDOS": "Ya existe una alerta activa de acumulación de pedidos",
+}
+
+_UUID_36 = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+
 
 @router.post(
     "",
     status_code=status.HTTP_201_CREATED,
     tags=["notificaciones"],
-    summary="Registrar o resolver una notificación de stock bajo o condición urgente",
+    summary="Registrar o resolver una notificación",
     description=(
         "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario "
         "para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, "
-        "`stockMinimo`) y fabricacion para CONDICION_URGENTE (`codigoCondicion`, "
-        "`descripcion`).\n\n"
+        "`stockMinimo`) y ACUMULACION_PEDIDOS (`cantidadPedidos`, `umbral`), y fabricacion "
+        "para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n"
         "- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una "
-        "alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`), no crea otra: "
-        "responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en "
-        "stock bajo y a los 60 min en condición urgente; el reenvío no renueva ese plazo.\n"
+        "alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`; la acumulación "
+        "de pedidos tiene una sola alerta), no crea otra: responde `200` con el id original y "
+        "`duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en "
+        "condición urgente y acumulación de pedidos; el reenvío no renueva ese plazo. "
+        "Notificaciones no compara `cantidadPedidos` con `umbral`.\n"
         "- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la "
         "alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia "
         "nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\n"
@@ -134,10 +150,8 @@ def crear_notificacion(
         return NotificacionDuplicadaResponse(
             id=resultado.notificacion_id,
             duplicada=True,
-            mensaje=(
-                "Ya existe una alerta activa para esta condición"
-                if body.tipo == "CONDICION_URGENTE"
-                else "Ya existe una alerta activa para este artículo"
+            mensaje=_MENSAJE_DUPLICADA.get(
+                body.tipo, "Ya existe una alerta activa para este artículo"
             ),
         )
 
@@ -313,3 +327,91 @@ def listar_notificaciones(
         total=listado.total,
         mensaje=listado.mensaje,
     )
+
+
+@router.get(
+    "/estado/{id}",
+    status_code=status.HTTP_200_OK,
+    tags=["notificaciones"],
+    summary="Consultar el detalle de una notificación",
+    description=(
+        "Devuelve todos los campos del listado y además la publicación (`fechaPublicacion`, "
+        "`intentosPublicacion`), la entrega (`fechaEntrega`, `intentosEntrega`, "
+        "`proximoIntentoEntrega`), `fechaLectura`, los `correos` y la `alerta`. Los datos "
+        "que aún no existen (entrega, lectura) llegan como `null`.\n\n"
+        "El `id` debe ser un UUID de 36 caracteres. Solo se ve la notificación si su destino "
+        "corresponde al rol de la API Key (la de administración ve todas); si no, responde "
+        "`404` igual que si no existiera. La consulta no marca la notificación como leída."
+    ),
+    response_model=DetalleNotificacionResponse,
+    response_model_exclude_unset=True,  # conserva los null de entrega y lectura;
+    # omite los datos de otros tipos
+    responses={
+        **respuestas(401, 422),
+        404: {"model": ErrorResponse, "description": "Notificación no encontrada"},
+        500: {"model": ErrorResponse, "description": MENSAJE_ERROR_CONSULTA},
+    },
+)
+def consultar_detalle_notificacion(
+    id: Annotated[str, Path(pattern=_UUID_36)],  # noqa: A002
+    identidad: Annotated[Identidad, Depends(exigir_api_key)],
+    servicio: ServicioNotificacionesDep,
+) -> DetalleNotificacionResponse:
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    d = servicio.consultar_detalle(UUID(id), destino_id)
+    i, a = d.item, d.alerta
+    return DetalleNotificacionResponse(
+        id=i.id,
+        tipo=i.tipo,
+        destino=i.destino,
+        mensaje=i.mensaje,
+        fechaRegistro=i.fecha_registro,
+        estado=i.estado,
+        leida=i.leida,
+        **i.datos,
+        fechaPublicacion=d.fecha_publicacion,
+        intentosPublicacion=d.intentos_publicacion,
+        fechaEntrega=d.fecha_entrega,
+        intentosEntrega=d.intentos_entrega,
+        proximoIntentoEntrega=d.proximo_intento_entrega,
+        fechaLectura=d.fecha_lectura,
+        correos=[
+            CorreoResponse(
+                correo=c.correo,
+                fechaEnvio=c.fecha_envio,
+                intentos=c.intentos,
+                fallido=c.fallido,
+            )
+            for c in d.correos
+        ],
+        alerta=None
+        if a is None
+        else AlertaResponse(
+            clave=a.clave,
+            activa=a.activa,
+            fechaExpiracion=a.fecha_expiracion,
+            fechaResolucion=a.fecha_resolucion,
+            motivoResolucion=(None if a.motivo_resolucion is None else a.motivo_resolucion.value),
+        ),
+    )
+
+
+@router.patch(
+    RUTA_MARCAR_LEIDA,
+    tags=["notificaciones"],
+    summary="Marcar una notificación como leída",
+    description="Guarda la primera fecha de lectura en UTC y la conserva al repetir la solicitud.",
+    responses={
+        **respuestas(401, 422),
+        404: {"model": ErrorResponse, "description": "Notificación no encontrada"},
+        500: {"model": ErrorResponse, "description": MENSAJE_ERROR_MARCAR_LEIDA},
+    },
+)
+def marcar_notificacion_leida(
+    id: UUID,
+    identidad: Annotated[Identidad, Depends(exigir_api_key)],
+    servicio: ServicioNotificacionesDep,
+) -> MensajeResponse:
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    servicio.marcar_leida(id, destino_id)
+    return MensajeResponse(mensaje="Notificación marcada como leída")

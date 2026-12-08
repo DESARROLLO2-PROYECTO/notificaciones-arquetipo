@@ -23,6 +23,10 @@ class ErrorEntrega(ErrorDominio):
     """El destino no respondió: tiempo agotado o conexión imposible (sin cuerpo de respuesta)."""
 
 
+class ErrorEnvioCorreo(ErrorDominio):
+    """El proveedor de correo no confirmó el envío."""
+
+
 class NoAutorizado(ErrorDominio):
     """403"""
 
@@ -75,6 +79,13 @@ class CallbackNoRegistrado(NoEncontrado):
 
     def __init__(self) -> None:
         super().__init__("El equipo no tiene un callback registrado")
+
+
+class NotificacionNoEncontrada(NoEncontrado):
+    """404: no existe, o su destino no corresponde al rol de la API Key (se tratan igual)."""
+
+    def __init__(self) -> None:
+        super().__init__("Notificación no encontrada")
 
 
 class ClaveAlertaFaltante(ErrorDominio):

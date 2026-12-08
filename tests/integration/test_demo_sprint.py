@@ -119,7 +119,7 @@ def _correr(sprint, *args):
     return codigo, "\n".join(lineas)
 
 
-@pytest.mark.parametrize("historia", ["05", "03", "13", "16", "07", "08"])
+@pytest.mark.parametrize("historia", ["05", "06", "03", "13", "16", "07", "08"])
 def test_cada_historia_del_sprint_cumple_sus_criterios(sprint, historia):
     codigo, salida = _correr(sprint, "--hu", historia, "--vaciar")
 
