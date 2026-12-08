@@ -652,7 +652,7 @@ def test_detectada_publica_en_la_cola_del_destino(client, broker):
 def test_broker_no_disponible_responde_201_y_queda_pendiente(client, monkeypatch):
     from app.infrastructure.broker import PublicadorAmqp
 
-    caido = PublicadorAmqp("amqp://x:x@127.0.0.1:1/", timeout_s=1)
+    caido = PublicadorAmqp("amqp://x:x@127.0.0.1:1/", timeout_s=5)
     monkeypatch.setattr("app.api.deps.obtener_publicador", lambda: caido)
 
     r = _post(client, _cuerpo())
