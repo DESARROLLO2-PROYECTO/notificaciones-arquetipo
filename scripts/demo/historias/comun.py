@@ -48,6 +48,16 @@ def condicion(codigo: str, **cambios: Any) -> dict[str, Any]:
     return {**cuerpo, **cambios}
 
 
+def pedidos(**cambios: Any) -> dict[str, Any]:
+    cuerpo: dict[str, Any] = {
+        "tipo": "ACUMULACION_PEDIDOS",
+        "evento": "DETECTADA",
+        "cantidadPedidos": 120,
+        "umbral": 100,
+    }
+    return {**cuerpo, **cambios}
+
+
 def crear(c: Contexto, cuerpo: dict[str, Any]) -> str:
     """Reporta el evento sin mostrarlo: prepara datos para un criterio."""
     rol = "fabricacion" if cuerpo["tipo"] == "CONDICION_URGENTE" else "inventario"
@@ -96,6 +106,8 @@ def resumen_listado(c: Contexto, rol: str, ruta: str, significado: str) -> tuple
     s.linea("     " + "  ·  ".join(f"{k}: {v}" for k, v in totales.items()))
     for i in items(r)[:5]:
         clave = i.get("productoId") or i.get("codigoCondicion") or ""
+        if "cantidadPedidos" in i:
+            clave = f"{i['cantidadPedidos']} pedidos (umbral {i['umbral']})"
         s.linea(f"     - {i.get('tipo')}  {clave}  destino={i.get('destino')}  estado={i.get('estado')}  leida={i.get('leida')}")  # fmt: skip
     if len(items(r)) > 5:
         s.linea(f"     ... y {len(items(r)) - 5} más")

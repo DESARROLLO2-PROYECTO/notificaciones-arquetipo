@@ -6,6 +6,7 @@ OpenAPI sin base de datos (scripts/exportar_openapi.py)."""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,6 +18,7 @@ from app.api.schemas import (
     MENSAJE_ERROR_CALLBACK,
     MENSAJE_URL_CALLBACK,
     MENSAJE_VALIDACION_DESTINATARIO,
+    MENSAJE_VALIDACION_PEDIDOS,
 )
 from app.api.webhooks import registrar_webhooks
 from app.domain.errores import (
@@ -32,6 +34,7 @@ from app.domain.errores import (
     TipoNotificacionInvalido,
     UrlCallbackInvalida,
 )
+from app.domain.notificacion_service import CLAVE_UNICA
 from app.infrastructure.broker import cerrar_publicador, precalentar_publicador
 
 log = logging.getLogger(__name__)
@@ -88,6 +91,14 @@ def _error_dominio(_: Request, e: Exception) -> JSONResponse:
     return JSONResponse({"mensaje": e.mensaje}, status_code=status_code)
 
 
+def _clave_rechazada(cuerpo: dict[str, Any]) -> Any:
+    """Clave de la alerta que se registra en el log de un 422 de POST /notificaciones."""
+    tipo = cuerpo.get("tipo")
+    if tipo == "ACUMULACION_PEDIDOS":
+        return CLAVE_UNICA
+    return cuerpo.get("codigoCondicion" if tipo == "CONDICION_URGENTE" else "productoId", "None")
+
+
 def _error_validacion(request: Request, e: Exception) -> JSONResponse:
     assert isinstance(e, RequestValidationError)
     errores = e.errors()
@@ -105,6 +116,8 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
         mensaje = MENSAJE_URL_CALLBACK
     elif cuerpo.get("tipo") == "CONDICION_URGENTE":
         mensaje = "Información de la condición urgente incompleta o inválida"
+    elif cuerpo.get("tipo") == "ACUMULACION_PEDIDOS":
+        mensaje = MENSAJE_VALIDACION_PEDIDOS
     elif en_cuerpo:
         mensaje = "Los datos enviados no cumplen las reglas establecidas"
     else:
@@ -116,10 +129,7 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
             "resultado=RECHAZADA tipo=%r destino=desconocido clave=%r "
             "notificacion_id=None campos=%s",
             cuerpo.get("tipo", "DESCONOCIDO"),
-            cuerpo.get(
-                "codigoCondicion" if cuerpo.get("tipo") == "CONDICION_URGENTE" else "productoId",
-                "None",
-            ),
+            _clave_rechazada(cuerpo),
             [c["campo"] for c in campos],
         )
     else:

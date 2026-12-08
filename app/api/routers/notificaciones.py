@@ -47,6 +47,11 @@ def _validar_fecha_iso(valor: str) -> str:
 
 FechaFiltro = Annotated[AwareDatetime, BeforeValidator(_validar_fecha_iso)]
 
+_MENSAJE_DUPLICADA = {
+    "CONDICION_URGENTE": "Ya existe una alerta activa para esta condición",
+    "ACUMULACION_PEDIDOS": "Ya existe una alerta activa de acumulación de pedidos",
+}
+
 _UUID_36 = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
 
@@ -54,16 +59,18 @@ _UUID_36 = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
     "",
     status_code=status.HTTP_201_CREATED,
     tags=["notificaciones"],
-    summary="Registrar o resolver una notificación de stock bajo o condición urgente",
+    summary="Registrar o resolver una notificación",
     description=(
         "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario "
         "para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, "
-        "`stockMinimo`) y fabricacion para CONDICION_URGENTE (`codigoCondicion`, "
-        "`descripcion`).\n\n"
+        "`stockMinimo`) y ACUMULACION_PEDIDOS (`cantidadPedidos`, `umbral`), y fabricacion "
+        "para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n"
         "- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una "
-        "alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`), no crea otra: "
-        "responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en "
-        "stock bajo y a los 60 min en condición urgente; el reenvío no renueva ese plazo.\n"
+        "alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`; la acumulación "
+        "de pedidos tiene una sola alerta), no crea otra: responde `200` con el id original y "
+        "`duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en "
+        "condición urgente y acumulación de pedidos; el reenvío no renueva ese plazo. "
+        "Notificaciones no compara `cantidadPedidos` con `umbral`.\n"
         "- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la "
         "alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia "
         "nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\n"
@@ -143,10 +150,8 @@ def crear_notificacion(
         return NotificacionDuplicadaResponse(
             id=resultado.notificacion_id,
             duplicada=True,
-            mensaje=(
-                "Ya existe una alerta activa para esta condición"
-                if body.tipo == "CONDICION_URGENTE"
-                else "Ya existe una alerta activa para este artículo"
+            mensaje=_MENSAJE_DUPLICADA.get(
+                body.tipo, "Ya existe una alerta activa para este artículo"
             ),
         )
 

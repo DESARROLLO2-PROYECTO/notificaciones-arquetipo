@@ -69,6 +69,7 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 |---|---|---|
 | `POST /notificaciones` (stock bajo, resolver alertas) | HU-NOT-01, HU-NOT-02 | Disponible |
 | `POST /notificaciones` con `CONDICION_URGENTE` (llave de fabricacion) | HU-NOT-05 | Disponible |
+| `POST /notificaciones` con `ACUMULACION_PEDIDOS` (llave de inventario) | HU-NOT-06 | Disponible desde 0.8.0 |
 | Publicación en la cola del destino | HU-NOT-03 | Disponible (interna: no cambia la respuesta) |
 | `POST /notificaciones/ciclo` (solo administración) | HU-NOT-02, HU-NOT-03 | Disponible |
 | Webhook de entrega | HU-NOT-17 | Disponible desde 0.6.0 |

@@ -166,15 +166,58 @@ class CondicionUrgenteRequest(BaseModel):
         return v
 
 
+_TIPO_AP = "ACUMULACION_PEDIDOS"
+MENSAJE_VALIDACION_PEDIDOS = "Información de pedidos incompleta o inválida"
+_Cantidad = Annotated[int, Field(strict=True, ge=0, le=1_000_000)]
+
+
+class AcumulacionPedidosRequest(BaseModel):
+    """Acumulación de pedidos que detecta Inventario. RESUELTA y REPUESTO la resuelven.
+
+    Notificaciones no compara `cantidadPedidos` con `umbral`: el emisor decide cuándo hay
+    acumulación (HU-NOT-06).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "tipo": "ACUMULACION_PEDIDOS",
+                    "evento": "DETECTADA",
+                    "cantidadPedidos": 120,
+                    "umbral": 100,
+                },
+                {
+                    "tipo": "ACUMULACION_PEDIDOS",
+                    "evento": "RESUELTA",
+                    "cantidadPedidos": 40,
+                    "umbral": 100,
+                },
+            ]
+        },
+    )
+    tipo: Literal["ACUMULACION_PEDIDOS"] = Field(description="Solo la llave de inventario la emite")
+    evento: EventoNotificacion = Field(
+        default=EventoNotificacion.DETECTADA,
+        description="DETECTADA activa la alerta; REPUESTO o RESUELTA la resuelven",
+    )
+    cantidadPedidos: _Cantidad = Field(description="Pedidos acumulados, entero de 0 a 1.000.000")
+    umbral: _Cantidad = Field(description="Umbral de acumulación, entero de 0 a 1.000.000")
+
+
 def _tipo_cuerpo(v: Any) -> str:
-    # Todo lo que no es CONDICION_URGENTE cae en stock: conserva sus errores de siempre
-    es_cu = (v.get("tipo") if isinstance(v, dict) else getattr(v, "tipo", None)) == _TIPO_CU
-    return "condicion" if es_cu else "stock"
+    # Lo que no es CONDICION_URGENTE ni ACUMULACION_PEDIDOS cae en stock: conserva sus errores
+    tipo = v.get("tipo") if isinstance(v, dict) else getattr(v, "tipo", None)
+    if tipo == _TIPO_CU:
+        return "condicion"
+    return "pedidos" if tipo == _TIPO_AP else "stock"
 
 
 CrearNotificacionBody = Annotated[
     Annotated[CrearNotificacionRequest, Tag("stock")]
-    | Annotated[CondicionUrgenteRequest, Tag("condicion")],
+    | Annotated[CondicionUrgenteRequest, Tag("condicion")]
+    | Annotated[AcumulacionPedidosRequest, Tag("pedidos")],
     Discriminator(_tipo_cuerpo),
 ]
 

@@ -1,6 +1,58 @@
 {
   "components": {
     "schemas": {
+      "AcumulacionPedidosRequest": {
+        "additionalProperties": false,
+        "description": "Acumulación de pedidos que detecta Inventario. RESUELTA y REPUESTO la resuelven.\n\nNotificaciones no compara `cantidadPedidos` con `umbral`: el emisor decide cuándo hay\nacumulación (HU-NOT-06).",
+        "examples": [
+          {
+            "cantidadPedidos": 120,
+            "evento": "DETECTADA",
+            "tipo": "ACUMULACION_PEDIDOS",
+            "umbral": 100
+          },
+          {
+            "cantidadPedidos": 40,
+            "evento": "RESUELTA",
+            "tipo": "ACUMULACION_PEDIDOS",
+            "umbral": 100
+          }
+        ],
+        "properties": {
+          "cantidadPedidos": {
+            "description": "Pedidos acumulados, entero de 0 a 1.000.000",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Cantidadpedidos",
+            "type": "integer"
+          },
+          "evento": {
+            "$ref": "#/components/schemas/EventoNotificacion",
+            "default": "DETECTADA",
+            "description": "DETECTADA activa la alerta; REPUESTO o RESUELTA la resuelven"
+          },
+          "tipo": {
+            "const": "ACUMULACION_PEDIDOS",
+            "description": "Solo la llave de inventario la emite",
+            "title": "Tipo",
+            "type": "string"
+          },
+          "umbral": {
+            "description": "Umbral de acumulación, entero de 0 a 1.000.000",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Umbral",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tipo",
+          "cantidadPedidos",
+          "umbral"
+        ],
+        "title": "AcumulacionPedidosRequest",
+        "type": "object"
+      },
       "AlertaResponse": {
         "properties": {
           "activa": {
@@ -1392,7 +1444,7 @@
     },
     "/notificaciones": {
       "post": {
-        "description": "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, `stockMinimo`) y fabricacion para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`), no crea otra: responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en condición urgente; el reenvío no renueva ese plazo.\n- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\nLa notificación se publica en la cola del destino después de registrarla; si la cola no está disponible, la respuesta sigue siendo `201` y se reintenta en el ciclo.",
+        "description": "El emisor reporta un evento. Su llave debe ser del rol que emite el tipo: inventario para STOCK_BAJO_INSUMO y STOCK_BAJO_PRODUCTO (`productoId`, `nombre`, `stockActual`, `stockMinimo`) y ACUMULACION_PEDIDOS (`cantidadPedidos`, `umbral`), y fabricacion para CONDICION_URGENTE (`codigoCondicion`, `descripcion`).\n\n- **DETECTADA**: registra la notificación y activa la alerta (`201`). Si ya hay una alerta activa para ese tipo y clave (`productoId` o `codigoCondicion`; la acumulación de pedidos tiene una sola alerta), no crea otra: responde `200` con el id original y `duplicada: true`. La alerta vence a las 24 h en stock bajo y a los 60 min en condición urgente y acumulación de pedidos; el reenvío no renueva ese plazo. Notificaciones no compara `cantidadPedidos` con `umbral`.\n- **REPUESTO** o **RESUELTA**, con los mismos datos de la activación: resuelve la alerta activa (`200`, «Alerta resuelta correctamente»). Sin alerta activa no cambia nada (`200`, «No había una alerta activa»). Un nuevo DETECTADA vuelve a notificar.\n\nLa notificación se publica en la cola del destino después de registrarla; si la cola no está disponible, la respuesta sigue siendo `201` y se reintenta en el ciclo.",
         "operationId": "crearNotificacion",
         "requestBody": {
           "content": {
@@ -1404,6 +1456,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/CondicionUrgenteRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AcumulacionPedidosRequest"
                   }
                 ],
                 "title": "Body"
@@ -1543,7 +1598,7 @@
             "APIKeyHeader": []
           }
         ],
-        "summary": "Registrar o resolver una notificación de stock bajo o condición urgente",
+        "summary": "Registrar o resolver una notificación",
         "tags": [
           "notificaciones"
         ]

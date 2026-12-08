@@ -84,7 +84,7 @@ def hu_05(c: Contexto) -> None:
             s.comprobar("Criterio 7", "no quedó nada registrado", n[0][0] == "0")
 
     if c.toca(8):
-        s.criterio(8, "La notificación se publica en la cola del destino y queda consultable (la entrega al callback se ve en HU-NOT-17; el correo es HU-NOT-04, aún pendiente).")  # fmt: skip
+        s.criterio(8, "La notificación se publica en la cola del destino y queda consultable (la entrega al callback se ve en HU-NOT-17).")  # fmt: skip
         escucha = Escucha(c.config.amqp_url)
         motivo = escucha.abrir()
         try:
