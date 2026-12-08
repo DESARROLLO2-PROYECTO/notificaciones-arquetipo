@@ -197,6 +197,60 @@ class DestinatarioRepo:
         )
         return destinatario_id
 
+    def listar(
+        self,
+        *,
+        equipo_id: int | None,
+        activo: bool | None,
+        limite: int,
+        desplazamiento: int,
+    ) -> tuple[list[puertos.DestinatarioListado], int]:
+        tabla = m.Destinatario
+        filtros = []
+
+        if equipo_id is not None:
+            filtros.append(tabla.equipo_id == equipo_id)
+        if activo is not None:
+            filtros.append(tabla.activo == activo)
+
+        total = self._s.scalar(select(func.count()).select_from(tabla).where(*filtros)) or 0
+
+        filas = self._s.scalars(
+            select(tabla)
+            .where(*filtros)
+            .order_by(tabla.creado_at.desc(), tabla.id.desc())
+            .offset(desplazamiento)
+            .limit(limite)
+        ).all()
+
+        if not filas:
+            return [], total
+
+        ids = [fila.id for fila in filas]
+        tipo = m.DestinatarioTipo
+        filas_tipos = self._s.execute(
+            select(tipo.destinatario_id, tipo.tipo_codigo)
+            .where(tipo.destinatario_id.in_(ids))
+            .order_by(tipo.tipo_codigo)
+        )
+
+        tipos_por_id: dict[int, list[str]] = {id_: [] for id_ in ids}
+        for destinatario_id, codigo in filas_tipos:
+            tipos_por_id[destinatario_id].append(codigo)
+
+        items = [
+            puertos.DestinatarioListado(
+                id=fila.id,
+                nombre=fila.nombre,
+                correo=fila.email,
+                tipos=tuple(tipos_por_id[fila.id]),
+                activo=fila.activo,
+                fecha_registro=fila.creado_at,
+            )
+            for fila in filas
+        ]
+        return items, total
+
 
 def _destinatario_a_dominio(fila: m.Destinatario) -> puertos.DestinatarioCorreo:
     return puertos.DestinatarioCorreo(fila.id, fila.nombre, fila.email)
