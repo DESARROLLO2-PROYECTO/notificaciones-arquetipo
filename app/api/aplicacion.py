@@ -52,6 +52,7 @@ def _estado_de(e: ErrorDominio) -> int:
             return _ESTADOS[clase]
     return 500
 
+
 # Atrapa errores 500 de error de tipado
 def _error_dominio(_: Request, e: Exception) -> JSONResponse:
     assert isinstance(e, ErrorDominio)

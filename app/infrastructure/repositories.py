@@ -186,7 +186,7 @@ class DestinatarioRepo:
             for codigo in destinatario.tipos
         )
         return destinatario_id
-    
+
     def listar_correos_por_tipo(self, tipo_codigo: str) -> list[str]:
         d, dt = m.Destinatario, m.DestinatarioTipo
         return list(
@@ -479,7 +479,7 @@ class NotificacionRepo:
         ).scalar_one()
 
     def obtener_visible(
-    self, id: UUID, equipo_destino_id: int | None
+        self, id: UUID, equipo_destino_id: int | None
     ) -> puertos.Notificacion | None:
         stmt = select(m.Notificacion).where(m.Notificacion.id == id)
         if equipo_destino_id is not None:  # None = API Key de administración

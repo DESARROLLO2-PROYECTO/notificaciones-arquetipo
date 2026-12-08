@@ -8,12 +8,12 @@ import pytest
 
 from app.domain import puertos
 from app.domain.errores import NotificacionNoEncontrada
-from app.domain.puertos import ResolucionAlerta
 from app.domain.notificacion_service import (
     ServicioNotificaciones,
     _a_alerta_detalle,
     _utc,
 )
+from app.domain.puertos import ResolucionAlerta
 
 AHORA = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 PAYLOAD = {"productoId": "P-1", "nombre": "Harina", "stockActual": 2, "stockMinimo": 10}
@@ -164,9 +164,7 @@ def test_fechas_y_contadores_con_valores_en_utc() -> None:
 
 
 def test_campos_pendientes_vienen_vacios() -> None:
-    n = _notificacion(
-        publicada_at=AHORA, proximo_intento_entrega_at=AHORA + timedelta(minutes=5)
-    )
+    n = _notificacion(publicada_at=AHORA, proximo_intento_entrega_at=AHORA + timedelta(minutes=5))
     servicio, _ = _servicio(n)
 
     d = servicio.consultar_detalle(n.id, equipo_destino_id=2)

@@ -231,9 +231,7 @@ class NotificacionRepository(Protocol):
         """Devuelve (items de la página, total). equipo_destino_id=None => admin (todas)."""
         ...
 
-    def obtener_visible(
-        self, id: UUID, equipo_destino_id: int | None
-    ) -> Notificacion | None:
+    def obtener_visible(self, id: UUID, equipo_destino_id: int | None) -> Notificacion | None:
         """Como `obtener`, pero solo si el destino coincide; None = admin (todas).
 
         Devuelve None tanto si no existe como si pertenece a otro destino, para no revelar
@@ -309,7 +307,6 @@ class DetalleNotificacion:
     alerta: AlertaDetalle | None  # None si la notificación no generó alerta
 
 
-
 @dataclass(frozen=True)
 class Alerta:
     tipo: str
@@ -333,9 +330,11 @@ class AlertaRepository(Protocol):
     ) -> list[Alerta]:
         """Cierra con motivo EXPIRACION las vencidas en una sola sentencia atómica."""
         ...
+
     def obtener_por_notificacion(self, notificacion_id: UUID) -> Alerta | None:
         """La alerta asociada a la notificación (la más reciente), o None si no tiene."""
         ...
+
 
 """
 Permite garantizar unicidad de transacción

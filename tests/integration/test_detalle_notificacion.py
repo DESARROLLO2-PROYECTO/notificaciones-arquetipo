@@ -109,9 +109,7 @@ def test_alerta_resuelta_por_emisor(client, llaves, notificacion) -> None:
         alerta.cerrada_at = datetime.now(UTC)
         alerta.motivo_resolucion = "EMISOR"
 
-    cuerpo = client.get(
-        f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])
-    ).json()
+    cuerpo = client.get(f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])).json()
 
     assert cuerpo["alerta"]["activa"] is False
     assert cuerpo["alerta"]["motivoResolucion"] == "EMISOR"
@@ -123,9 +121,7 @@ def test_alerta_vencida_sin_barrer_se_presenta_expirada(client, llaves, notifica
         alerta = session.query(m.Alerta).filter_by(notificacion_id=notificacion).one()
         alerta.expira_at = datetime.now(UTC) - timedelta(minutes=5)
 
-    cuerpo = client.get(
-        f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])
-    ).json()
+    cuerpo = client.get(f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])).json()
 
     assert cuerpo["alerta"]["activa"] is False
     assert cuerpo["alerta"]["motivoResolucion"] == "EXPIRACION"
@@ -135,9 +131,7 @@ def test_notificacion_sin_alerta(client, llaves, notificacion) -> None:
     with transaccion() as session:
         session.query(m.Alerta).filter_by(notificacion_id=notificacion).delete()
 
-    cuerpo = client.get(
-        f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])
-    ).json()
+    cuerpo = client.get(f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])).json()
 
     assert cuerpo["alerta"] is None
 
@@ -150,9 +144,7 @@ def test_notificacion_entregada_y_leida(client, llaves, notificacion) -> None:
         n.proximo_intento_entrega_at = None
         n.leida_at = ahora
 
-    cuerpo = client.get(
-        f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])
-    ).json()
+    cuerpo = client.get(f"{URL}/{notificacion}", headers=_headers(llaves["inventario"])).json()
 
     assert cuerpo["estado"] == "entregada"
     assert cuerpo["leida"] is True

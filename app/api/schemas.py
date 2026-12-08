@@ -360,6 +360,7 @@ class ListadoNotificacionesResponse(BaseModel):
     total: int
     mensaje: str | None = None
 
+
 class CorreoResponse(BaseModel):
     correo: str
     fechaEnvio: datetime | None

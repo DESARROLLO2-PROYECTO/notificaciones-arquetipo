@@ -82,12 +82,11 @@ class NotificacionNoEncontrada(NoEncontrado):
 
     def __init__(self) -> None:
         super().__init__("Notificación no encontrada")
-        
+
+
 class ClaveAlertaFaltante(ErrorDominio):
     """400"""
 
 
 class ErrorConcurrenciaAlerta(Exception):
     """Lanzada por el repositorio/UoW cuando choca el índice único parcial en Postgres."""
-
-

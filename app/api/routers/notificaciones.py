@@ -1,31 +1,28 @@
 from typing import Annotated, Literal
-
-import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status, Path
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import AwareDatetime, BeforeValidator
 
 from app.api.contrato import respuestas
 from app.api.deps import ServicioNotificacionesDep
 from app.api.schemas import (
+    AlertaResponse,
     CicloResponse,
+    CorreoResponse,
     CrearNotificacionBody,
+    DetalleNotificacionResponse,
     ErrorResponse,
     ItemNotificacionResponse,
     ListadoNotificacionesResponse,
     MensajeResponse,
     NotificacionCreadaResponse,
     NotificacionDuplicadaResponse,
-    AlertaResponse,
-    CorreoResponse,
-    DetalleNotificacionResponse,
 )
 from app.domain.autenticacion_service import Identidad
 from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
-
 
 MENSAJE_ERROR_CONSULTA = "No fue posible consultar las notificaciones, intente de nuevo"
 
@@ -324,6 +321,7 @@ def listar_notificaciones(
         mensaje=listado.mensaje,
     )
 
+
 @router.get(
     "/estado/{id}",
     status_code=status.HTTP_200_OK,
@@ -339,7 +337,8 @@ def listar_notificaciones(
         "`404` igual que si no existiera. La consulta no marca la notificación como leída."
     ),
     response_model=DetalleNotificacionResponse,
-    response_model_exclude_unset=True,  # conserva los null de entrega y lectura; omite los datos de otros tipos
+    response_model_exclude_unset=True,  # conserva los null de entrega y lectura;
+    # omite los datos de otros tipos
     responses={
         **respuestas(401, 422),
         404: {"model": ErrorResponse, "description": "Notificación no encontrada"},
@@ -350,43 +349,41 @@ def consultar_detalle_notificacion(
     id: Annotated[str, Path(pattern=_UUID_36)],  # noqa: A002
     identidad: Annotated[Identidad, Depends(exigir_api_key)],
     servicio: ServicioNotificacionesDep,
-):
+) -> DetalleNotificacionResponse:
     destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
     d = servicio.consultar_detalle(UUID(id), destino_id)
     i, a = d.item, d.alerta
     return DetalleNotificacionResponse(
-            id=i.id,
-            tipo=i.tipo,
-            destino=i.destino,
-            mensaje=i.mensaje,
-            fechaRegistro=i.fecha_registro,
-            estado=i.estado,
-            leida=i.leida,
-            **i.datos,
-            fechaPublicacion=d.fecha_publicacion,
-            intentosPublicacion=d.intentos_publicacion,
-            fechaEntrega=d.fecha_entrega,
-            intentosEntrega=d.intentos_entrega,
-            proximoIntentoEntrega=d.proximo_intento_entrega,
-            fechaLectura=d.fecha_lectura,
-            correos=[
-                CorreoResponse(
-                    correo=c.correo,
-                    fechaEnvio=c.fecha_envio,
-                    intentos=c.intentos,
-                    fallido=c.fallido,
-                )
-                for c in d.correos
-            ],
-            alerta=None
-            if a is None
-            else AlertaResponse(
-                clave=a.clave,
-                activa=a.activa,
-                fechaExpiracion=a.fecha_expiracion,
-                fechaResolucion=a.fecha_resolucion,
-                motivoResolucion=(
-                    None if a.motivo_resolucion is None else a.motivo_resolucion.value
-                ),
-            ),
-        )
+        id=i.id,
+        tipo=i.tipo,
+        destino=i.destino,
+        mensaje=i.mensaje,
+        fechaRegistro=i.fecha_registro,
+        estado=i.estado,
+        leida=i.leida,
+        **i.datos,
+        fechaPublicacion=d.fecha_publicacion,
+        intentosPublicacion=d.intentos_publicacion,
+        fechaEntrega=d.fecha_entrega,
+        intentosEntrega=d.intentos_entrega,
+        proximoIntentoEntrega=d.proximo_intento_entrega,
+        fechaLectura=d.fecha_lectura,
+        correos=[
+            CorreoResponse(
+                correo=c.correo,
+                fechaEnvio=c.fecha_envio,
+                intentos=c.intentos,
+                fallido=c.fallido,
+            )
+            for c in d.correos
+        ],
+        alerta=None
+        if a is None
+        else AlertaResponse(
+            clave=a.clave,
+            activa=a.activa,
+            fechaExpiracion=a.fecha_expiracion,
+            fechaResolucion=a.fecha_resolucion,
+            motivoResolucion=(None if a.motivo_resolucion is None else a.motivo_resolucion.value),
+        ),
+    )
