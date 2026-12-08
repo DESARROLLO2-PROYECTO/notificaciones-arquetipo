@@ -592,7 +592,9 @@ HISTORIAS: dict[str, tuple[str, Callable[[Contexto], None]]] = {
 
 def _vaciar(c: Contexto) -> None:
     c.salida.nota("--vaciar: se borran notificaciones, alertas, callbacks y destinatarios locales.")
-    c.sql("truncate alertas, notificaciones, callbacks, destinatario_tipos, destinatarios")
+    c.sql(
+        "truncate envios_correo, alertas, notificaciones, callbacks, destinatario_tipos, destinatarios"
+    )
 
 
 def _parser() -> Any:

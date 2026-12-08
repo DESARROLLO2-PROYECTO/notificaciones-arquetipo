@@ -5,7 +5,7 @@ from datetime import datetime
 from types import TracebackType
 from uuid import UUID
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -158,6 +158,16 @@ class DestinatarioRepo:
             select(tabla.id).where(tabla.activo, func.lower(tabla.email) == func.lower(correo))
         )
 
+    def activos_por_tipo(self, tipo: str) -> list[puertos.DestinatarioCorreo]:
+        tabla = m.Destinatario
+        filas = self._s.scalars(
+            select(tabla)
+            .join(m.DestinatarioTipo)
+            .where(tabla.activo, m.DestinatarioTipo.tipo_codigo == tipo)
+            .order_by(tabla.id)
+        )
+        return [_destinatario_a_dominio(fila) for fila in filas]
+
     def crear(self, destinatario: puertos.NuevoDestinatario) -> int:
         tabla = m.Destinatario
         insercion = (
@@ -186,6 +196,92 @@ class DestinatarioRepo:
             for codigo in destinatario.tipos
         )
         return destinatario_id
+
+
+def _destinatario_a_dominio(fila: m.Destinatario) -> puertos.DestinatarioCorreo:
+    return puertos.DestinatarioCorreo(fila.id, fila.nombre, fila.email)
+
+
+class EnvioCorreoRepo:
+    def __init__(self, session: Session) -> None:
+        self._s = session
+
+    def programar(
+        self,
+        notificacion_id: UUID,
+        destinatarios: list[puertos.DestinatarioCorreo],
+        ahora: datetime,
+    ) -> None:
+        if not destinatarios:
+            return
+        tabla = m.EnvioCorreo
+        self._s.execute(
+            insert(tabla)
+            .values(
+                [
+                    {
+                        "notificacion_id": notificacion_id,
+                        "destinatario_id": destinatario.id,
+                        "proximo_intento_at": ahora,
+                    }
+                    for destinatario in destinatarios
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=[tabla.notificacion_id, tabla.destinatario_id])
+        )
+
+    def tomar_pendiente(
+        self, ahora: datetime, notificacion_id: UUID | None
+    ) -> puertos.EnvioCorreo | None:
+        envio, destinatario, tipo = m.EnvioCorreo, m.Destinatario, m.DestinatarioTipo
+        consulta = (
+            select(envio, destinatario)
+            .join(destinatario)
+            .join(m.Notificacion)
+            .join(
+                tipo,
+                and_(
+                    tipo.destinatario_id == destinatario.id, tipo.tipo_codigo == m.Notificacion.tipo
+                ),
+            )
+            .where(destinatario.activo, envio.proximo_intento_at <= ahora)
+            .order_by(envio.proximo_intento_at, envio.notificacion_id, envio.destinatario_id)
+            .limit(1)
+            .with_for_update(of=envio, skip_locked=True)
+        )
+        if notificacion_id is not None:
+            consulta = consulta.where(envio.notificacion_id == notificacion_id)
+        fila = self._s.execute(consulta).one_or_none()
+        if fila is None:
+            return None
+        envio_db, destinatario_db = fila
+        return puertos.EnvioCorreo(
+            envio_db.notificacion_id, _destinatario_a_dominio(destinatario_db), envio_db.intentos
+        )
+
+    def guardar_resultado(
+        self,
+        envio: puertos.EnvioCorreo,
+        *,
+        intentos: int,
+        enviado_at: datetime | None = None,
+        proximo_intento_at: datetime | None = None,
+        fallido: bool = False,
+    ) -> None:
+        tabla = m.EnvioCorreo
+        self._s.execute(
+            update(tabla)
+            .where(
+                tabla.notificacion_id == envio.notificacion_id,
+                tabla.destinatario_id == envio.destinatario.id,
+            )
+            .values(
+                intentos=intentos,
+                enviado_at=enviado_at,
+                proximo_intento_at=proximo_intento_at,
+                fallido=fallido,
+            )
+        )
 
 
 def _callback_a_dominio(r: m.Callback) -> puertos.Callback:
@@ -562,6 +658,8 @@ class SqlAlchemyUnitOfWork:
         self.tipos: puertos.TipoNotificacionRepository = TipoNotificacionRepo(session)
         self.notificaciones: puertos.NotificacionRepository = NotificacionRepo(session)
         self.alertas: puertos.AlertaRepository = AlertaRepo(session)
+        self.destinatarios: puertos.DestinatarioRepository = DestinatarioRepo(session)
+        self.envios_correo: puertos.EnvioCorreoRepository = EnvioCorreoRepo(session)
         return self
 
     def __exit__(

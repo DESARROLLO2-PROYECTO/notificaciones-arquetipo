@@ -23,6 +23,10 @@ class ErrorEntrega(ErrorDominio):
     """El destino no respondió: tiempo agotado o conexión imposible (sin cuerpo de respuesta)."""
 
 
+class ErrorEnvioCorreo(ErrorDominio):
+    """El proveedor de correo no confirmó el envío."""
+
+
 class NoAutorizado(ErrorDominio):
     """403"""
 

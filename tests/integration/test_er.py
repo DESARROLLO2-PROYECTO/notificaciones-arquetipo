@@ -1,8 +1,4 @@
-"""El esquema real coincide con el ER del DAS (docs: 04 Modelo entidad-relación).
-
-Cubre las tablas ya implementadas. La de envíos de correo se agrega a este archivo
-cuando llegue su historia (HU-NOT-04).
-"""
+"""El esquema real coincide con el ER del DAS (docs: 04 Modelo entidad-relación)."""
 
 import pytest
 from alembic import command
@@ -44,6 +40,14 @@ ER: dict[str, dict[str, tuple[str, bool]]] = {
     "destinatario_tipos": {
         "destinatario_id": ("INTEGER", True),
         "tipo_codigo": ("VARCHAR", True),
+    },
+    "envios_correo": {
+        "notificacion_id": ("UUID", True),
+        "destinatario_id": ("INTEGER", True),
+        "enviado_at": ("TIMESTAMP", False),
+        "intentos": ("INTEGER", True),
+        "fallido": ("BOOLEAN", True),
+        "proximo_intento_at": ("TIMESTAMP", False),
     },
     "callbacks": {
         "id": ("INTEGER", True),
@@ -100,6 +104,14 @@ def test_indices_de_notificaciones_del_er(postgres):
     assert indices["ix_notificaciones_creada_at"] == ["creada_at"]
     assert indices["ix_notificaciones_tipo"] == ["tipo"]
     assert indices["ix_notificaciones_equipo_destino_id"] == ["equipo_destino_id"]
+
+
+def test_envios_correo_un_envio_por_notificacion_y_destinatario(postgres):
+    inspector = inspect(postgres)
+    pk = inspector.get_pk_constraint("envios_correo")
+    assert pk["constrained_columns"] == ["notificacion_id", "destinatario_id"]
+    referencias = {fk["referred_table"] for fk in inspector.get_foreign_keys("envios_correo")}
+    assert referencias == {"notificaciones", "destinatarios"}
 
 
 def test_callbacks_un_callback_por_equipo_y_secreto_de_hasta_128(postgres):

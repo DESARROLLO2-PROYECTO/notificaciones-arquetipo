@@ -8,6 +8,7 @@ from uuid import UUID
 import pytest
 
 from app.domain import puertos
+from app.domain.correo_service import ServicioCorreo
 from app.domain.errores import ColaNoDisponible, NoAutorizado, TipoNotificacionInvalido
 from app.domain.notificacion_service import (
     CLAVE_UNICA,
@@ -266,6 +267,68 @@ def _datos_stock(**cambios) -> dict:
     }
     base.update(cambios)
     return base
+
+
+def test_error_inesperado_del_correo_no_revierte_registro_ni_publicacion(uow, caplog):
+    publicador = FakePublicador()
+    correo = MagicMock(spec=ServicioCorreo)
+    correo.programar.return_value = 2
+
+    def falla_despues_de_publicar(notificacion, cantidad):
+        assert cantidad == 2
+        assert uow.notificaciones_guardadas[notificacion.id].publicada_at is not None
+        raise RuntimeError("fallo simulado")
+
+    correo.enviar_nueva.side_effect = falla_despues_de_publicar
+    servicio = ServicioNotificaciones(lambda: uow, publicador, correo=correo)
+
+    resultado = _registrar(servicio)
+
+    assert resultado.resultado_log == "REGISTRADA"
+    assert publicador.publicados[0].notificacion_id == resultado.notificacion_id
+    assert f"Falló el procesamiento del correo de la notificación {resultado.notificacion_id}" in (
+        caplog.messages
+    )
+
+
+def test_ciclo_ejecuta_correos_aunque_otra_tarea_falle(uow, monkeypatch):
+    correo = MagicMock(spec=ServicioCorreo)
+    correo.reintentar.return_value = 2
+    servicio = ServicioNotificaciones(lambda: uow, FakePublicador(), correo=correo)
+
+    def falla():
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(servicio, "_limpiar_alertas", falla)
+    assert servicio.ejecutar_ciclo() == ({"publicaciones": 0, "correos": 2}, ["alertas"])
+    assert servicio.ejecutar_ciclo(incluir_correo=False) == ({"publicaciones": 0}, ["alertas"])
+    correo.reintentar.assert_called_once_with()
+
+
+def test_el_registro_compartido_programa_el_correo_de_acumulacion(uow):
+    tipo = "ACUMULACION_PEDIDOS"
+    uow.tipos_fake.crear(
+        puertos.TipoNotificacion(
+            codigo=tipo,
+            campo_clave=None,
+            ttl_alerta_min=60,
+            activo=True,
+            equipo_emisor_id=1,
+            equipo_destino_id=1,
+        )
+    )
+    correo = MagicMock(spec=ServicioCorreo)
+    correo.programar.return_value = 1
+    servicio = ServicioNotificaciones(lambda: uow, FakePublicador(), correo=correo)
+    datos = {"cantidadPedidos": 42, "umbral": 30}
+
+    resultado = servicio.registrar_notificacion(tipo, "DETECTADA", datos, equipo_emisor_id=1)
+
+    registro = uow.notificaciones_guardadas[resultado.notificacion_id]
+    assert registro.payload == datos
+    pendiente = replace(registro, publicada_at=None, proximo_intento_entrega_at=None)
+    correo.programar.assert_called_once_with(uow, pendiente)
+    correo.enviar_nueva.assert_called_once_with(pendiente, 1)
 
 
 # --- Tests ---

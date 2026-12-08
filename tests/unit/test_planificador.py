@@ -131,3 +131,21 @@ def test_una_vez_ejecuta_un_ciclo_y_devuelve_su_resultado(entorno, monkeypatch):
     assert planificador.main(["--una-vez"]) == 0
     assert planificador.main(["--una-vez"]) == 1
     assert servicio.llamadas == 2
+
+
+def test_el_ciclo_de_correos_continua_despues_de_un_error(monkeypatch, caplog):
+    parar = threading.Event()
+    llamadas = []
+    monkeypatch.setattr(parar, "wait", lambda _: None)
+
+    def reintentar(detener):
+        llamadas.append(detener())
+        if len(llamadas) == 1:
+            raise RuntimeError("fallo simulado")
+        parar.set()
+        return 1
+
+    planificador._ciclo_correos(reintentar, parar)
+
+    assert llamadas == [False, False]
+    assert "Falló la tarea del ciclo: correos" in caplog.messages
