@@ -413,6 +413,16 @@ class NotificacionRepo:
             )
         )
 
+    def marcar_leida(self, id: UUID, ahora: datetime) -> None:
+        self._s.execute(
+            update(m.Notificacion)
+            .where(
+                m.Notificacion.id == id,
+                m.Notificacion.leida_at.is_(None),
+            )
+            .values(leida_at=ahora)
+        )
+
     def registrar_fallo_publicacion(self, id: UUID, error: str) -> int:
         return self._s.execute(
             update(m.Notificacion)

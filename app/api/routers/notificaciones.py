@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +22,8 @@ from app.domain.errores import NoAutorizado
 from app.security.api_key import exigir_api_key, registrar_rechazo_403
 
 MENSAJE_ERROR_CONSULTA = "No fue posible consultar las notificaciones, intente de nuevo"
+RUTA_MARCAR_LEIDA = "/estado/{id}/leida"
+MENSAJE_ERROR_MARCAR_LEIDA = "No fue posible marcar la notificación, intente de nuevo"
 
 router = APIRouter(prefix="/notificaciones")
 
@@ -313,3 +316,24 @@ def listar_notificaciones(
         total=listado.total,
         mensaje=listado.mensaje,
     )
+
+
+@router.patch(
+    RUTA_MARCAR_LEIDA,
+    tags=["notificaciones"],
+    summary="Marcar una notificación como leída",
+    description="Guarda la primera fecha de lectura en UTC y la conserva al repetir la solicitud.",
+    responses={
+        **respuestas(401, 422),
+        404: {"model": ErrorResponse, "description": "Notificación no encontrada"},
+        500: {"model": ErrorResponse, "description": MENSAJE_ERROR_MARCAR_LEIDA},
+    },
+)
+def marcar_notificacion_leida(
+    id: UUID,
+    identidad: Annotated[Identidad, Depends(exigir_api_key)],
+    servicio: ServicioNotificacionesDep,
+) -> MensajeResponse:
+    destino_id = None if identidad.rol == "notificaciones" else identidad.equipo_id
+    servicio.marcar_leida(id, destino_id)
+    return MensajeResponse(mensaje="Notificación marcada como leída")
