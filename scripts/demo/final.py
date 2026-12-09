@@ -325,9 +325,26 @@ class DemoFinal:
                 "descripcion": "Línea de afilado detenida (demo final)"}  # fmt: skip
 
 
+def _puerto(texto: str) -> int:
+    puerto = int(texto)
+    if not 1 <= puerto <= 65535:
+        raise argparse.ArgumentTypeError("el puerto debe estar entre 1 y 65535")
+    return puerto
+
+
+def url_api(puerto_local: int | None) -> str:
+    """Solo dos destinos posibles: producción o la API local (no acepta URLs arbitrarias)."""
+    return URL_PRODUCCION if puerto_local is None else f"http://localhost:{puerto_local}"
+
+
 def main(argv: Sequence[str] | None = None, cliente: httpx.Client | None = None) -> int:
     parser = argparse.ArgumentParser(description="Demo de la presentación final")
-    parser.add_argument("--url", default=os.environ.get("DEMO_URL", URL_PRODUCCION))
+    parser.add_argument(
+        "--local",
+        type=_puerto,
+        metavar="PUERTO",
+        help="Ensayo contra la API en http://localhost:PUERTO en lugar de producción",
+    )
     parser.add_argument(
         "--correo",
         default=os.environ.get("DEMO_CORREO"),
@@ -343,7 +360,7 @@ def main(argv: Sequence[str] | None = None, cliente: httpx.Client | None = None)
         )
         return 2
     llaves = Llaves(inventario, fabricacion, os.environ.get("DEMO_LLAVE_ADMIN") or None)
-    with cliente or httpx.Client(base_url=args.url, timeout=15) as c:
+    with cliente or httpx.Client(base_url=url_api(args.local), timeout=15) as c:
         demo = DemoFinal(c, llaves, args.correo, pausar=not args.sin_pausas)
         return 0 if demo.ejecutar() else 1
 

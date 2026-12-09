@@ -29,7 +29,8 @@ export DEMO_LLAVE_ADMIN=...         # opcional: rol notificaciones
 uv run python -m scripts.demo.final --correo <correo de pruebas>
 ```
 
-- `--sin-pausas` la corre de corrido; `--url` apunta a otra API (por defecto, producción).
+- `--sin-pausas` la corre de corrido; `--local PUERTO` la corre contra `http://localhost:PUERTO`
+  en lugar de producción. Por seguridad no acepta otras direcciones.
 - Las llaves se leen del entorno y nunca se imprimen. Para no dejarlas en el historial de la
   terminal, se pueden cargar con `read -s DEMO_LLAVE_INVENTARIO && export DEMO_LLAVE_INVENTARIO`.
 - Para crear llaves solo para la demo (en la EC2) y retirarlas después, ver la sección "Llaves de
@@ -47,7 +48,7 @@ uv run python -m scripts.demo.final --correo <correo de pruebas>
 ```bash
 uv run python -m scripts.demo.criterios --hu 05 --mantener    # levanta el stack en el 8190
 set -a; . ./.demo-aislado.env; set +a
-uv run python -m scripts.demo.final --url http://localhost:8190 --correo demo@example.com
+uv run python -m scripts.demo.final --local 8190 --correo demo@example.com
 uv run python -m scripts.demo.criterios --bajar
 ```
 

@@ -183,3 +183,12 @@ def test_main_devuelve_el_resultado(monkeypatch, enviado, codigo):
     cliente = httpx.Client(base_url="http://api", transport=httpx.MockTransport(api))
 
     assert final.main(["--sin-pausas", "--correo", CORREO], cliente=cliente) == codigo
+
+
+def test_la_demo_solo_apunta_a_produccion_o_a_localhost(capsys):
+    assert final.url_api(None) == final.URL_PRODUCCION
+    assert final.url_api(8190) == "http://localhost:8190"
+    for malo in (["--local", "0"], ["--local", "70000"], ["--local", "evil.com"]):
+        with pytest.raises(SystemExit):
+            final.main(malo)
+    assert "--local" in capsys.readouterr().err
