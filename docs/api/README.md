@@ -84,7 +84,8 @@ El cuerpo trae `id`, `tipo`, `equipoEmisor`, `equipoDestino`, `fechaRegistro`, `
 | Correo a los destinatarios suscritos al tipo | HU-NOT-04 | Disponible desde 0.7.0 (interno: no cambia la respuesta) |
 | `POST /notificaciones/destinatarios` | HU-NOT-13 | Disponible |
 | `PUT`, `GET` y `PATCH /notificaciones/callbacks` (URL de entrega y su secreto) | HU-NOT-16 | Disponible |
-| Consultar y editar destinatarios | HU-NOT-14 y 15 | Sprint 4 |
+| `GET /notificaciones/destinatarios` | HU-NOT-15 | Disponible desde 0.9.0 |
+| `PATCH /notificaciones/destinatarios/{id}` | HU-NOT-14 | Disponible desde 0.10.0 |
 
 ## Cómo se versiona
 

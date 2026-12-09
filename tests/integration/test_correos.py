@@ -68,6 +68,38 @@ def _registrar(client, llaves):
     return client.post("/notificaciones", headers={"X-API-Key": llaves["inventario"]}, json=CUERPO)
 
 
+def test_patch_desactiva_y_reanuda_correos_sin_borrar_historial(
+    client, llaves, postgres, proveedor
+):
+    entregas, _, _ = proveedor
+    correo = "turno@example.com"
+    id = _destinatario(client, llaves, correo)
+    ruta = f"/notificaciones/destinatarios/{id}"
+    admin = {"X-API-Key": llaves["notificaciones"]}
+
+    def notificar(producto):
+        respuesta = client.post(
+            "/notificaciones",
+            headers={"X-API-Key": llaves["inventario"]},
+            json={**CUERPO, "productoId": producto},
+        )
+        assert respuesta.status_code == 201
+        return UUID(respuesta.json()["id"])
+
+    primera = notificar("PATCH-ANTES")
+    assert client.patch(ruta, headers=admin, json={"activo": False}).status_code == 200
+    segunda = notificar("PATCH-INACTIVO")
+    assert [entrega["to"][0]["email"] for entrega in entregas] == [correo]
+    assert _envios(postgres, segunda) == {}
+
+    assert client.patch(ruta, headers=admin, json={"activo": True}).status_code == 200
+    tercera = notificar("PATCH-REACTIVADO")
+
+    assert [entrega["to"][0]["email"] for entrega in entregas] == [correo, correo]
+    assert set(_envios(postgres, primera)) == {id}
+    assert set(_envios(postgres, tercera)) == {id}
+
+
 def _envios(postgres, id_notificacion):
     with Session(postgres) as session:
         filas = session.scalars(

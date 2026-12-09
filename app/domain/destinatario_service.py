@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from app.domain.autenticacion_service import Identidad
-from app.domain.errores import NoAutorizado, TipoDestinatarioInvalido
+from app.domain.errores import NoAutorizado, NoEncontrado, TipoDestinatarioInvalido
 from app.domain.puertos import (
     DestinatarioListado,
     DestinatarioRepository,
@@ -28,6 +28,32 @@ class ServicioDestinatarios:
         self._tipos = tipos
 
     def registrar(self, identidad: Identidad, correo: str, nombre: str, tipos: list[str]) -> int:
+        codigos = self._validar_tipos(identidad, tipos)
+        return self._destinatarios.crear(
+            NuevoDestinatario(
+                equipo_id=identidad.equipo_id, nombre=nombre, correo=correo, tipos=codigos
+            )
+        )
+
+    def actualizar(
+        self,
+        identidad: Identidad,
+        id: int,
+        *,
+        nombre: str | None = None,
+        tipos: list[str] | None = None,
+        activo: bool | None = None,
+    ) -> None:
+        equipo_id = self._destinatarios.obtener_equipo_id(id)
+        if equipo_id is None:
+            raise NoEncontrado("Destinatario no encontrado")
+        if identidad.rol != "notificaciones" and equipo_id != identidad.equipo_id:
+            raise NoAutorizado("destinatario de otro equipo")
+
+        codigos = self._validar_tipos(identidad, tipos) if tipos is not None else None
+        self._destinatarios.actualizar(id, nombre=nombre, tipos=codigos, activo=activo)
+
+    def _validar_tipos(self, identidad: Identidad, tipos: list[str]) -> tuple[str, ...]:
         codigos = tuple(dict.fromkeys(tipos))
         if not codigos:
             raise TipoDestinatarioInvalido("Debe enviar al menos un tipo de notificación")
@@ -42,11 +68,7 @@ class ServicioDestinatarios:
         if identidad.rol != "notificaciones" and destinos != {identidad.equipo_id}:
             raise NoAutorizado("tipo de otro equipo")
 
-        return self._destinatarios.crear(
-            NuevoDestinatario(
-                equipo_id=identidad.equipo_id, nombre=nombre, correo=correo, tipos=codigos
-            )
-        )
+        return codigos
 
     def listar(
         self,
