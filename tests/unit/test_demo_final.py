@@ -185,10 +185,9 @@ def test_main_devuelve_el_resultado(monkeypatch, enviado, codigo):
     assert final.main(["--sin-pausas", "--correo", CORREO], cliente=cliente) == codigo
 
 
-def test_la_demo_solo_apunta_a_produccion_o_a_localhost(capsys):
-    assert final.url_api(None) == final.URL_PRODUCCION
-    assert final.url_api(8190) == "http://localhost:8190"
-    for malo in (["--local", "0"], ["--local", "70000"], ["--local", "evil.com"]):
-        with pytest.raises(SystemExit):
-            final.main(malo)
-    assert "--local" in capsys.readouterr().err
+def test_la_demo_solo_apunta_a_produccion_o_al_stack_aislado(capsys):
+    assert final.url_api(local=False) == final.URL_PRODUCCION
+    assert final.url_api(local=True) == "http://localhost:8190"
+    with pytest.raises(SystemExit):
+        final.main(["--url", "http://evil.com"])  # ya no se aceptan direcciones
+    assert "--url" in capsys.readouterr().err

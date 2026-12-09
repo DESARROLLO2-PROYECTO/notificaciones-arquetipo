@@ -29,6 +29,8 @@ from typing import Any
 
 import httpx
 
+from scripts.demo.aislado import URL as URL_AISLADO
+
 URL_PRODUCCION = "https://3-147-227-180.sslip.io"
 TIPO_STOCK = "STOCK_BAJO_INSUMO"
 _CAMPOS = (
@@ -325,25 +327,17 @@ class DemoFinal:
                 "descripcion": "Línea de afilado detenida (demo final)"}  # fmt: skip
 
 
-def _puerto(texto: str) -> int:
-    puerto = int(texto)
-    if not 1 <= puerto <= 65535:
-        raise argparse.ArgumentTypeError("el puerto debe estar entre 1 y 65535")
-    return puerto
-
-
-def url_api(puerto_local: int | None) -> str:
-    """Solo dos destinos posibles: producción o la API local (no acepta URLs arbitrarias)."""
-    return URL_PRODUCCION if puerto_local is None else f"http://localhost:{puerto_local}"
+def url_api(local: bool) -> str:
+    """Solo dos destinos fijos: producción o el stack aislado de la demo (no acepta URLs)."""
+    return URL_AISLADO if local else URL_PRODUCCION
 
 
 def main(argv: Sequence[str] | None = None, cliente: httpx.Client | None = None) -> int:
     parser = argparse.ArgumentParser(description="Demo de la presentación final")
     parser.add_argument(
         "--local",
-        type=_puerto,
-        metavar="PUERTO",
-        help="Ensayo contra la API en http://localhost:PUERTO en lugar de producción",
+        action="store_true",
+        help=f"Ensayo contra el stack aislado de la demo ({URL_AISLADO}) en lugar de producción",
     )
     parser.add_argument(
         "--correo",
