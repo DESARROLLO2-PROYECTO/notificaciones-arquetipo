@@ -37,12 +37,12 @@ jobs:
           printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/ec2.pem
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/ec2_known_hosts
           SSH_OPTS=(-i ~/ec2.pem -o UserKnownHostsFile=$HOME/ec2_known_hosts -o StrictHostKeyChecking=yes)
-          scp "${SSH_OPTS[@]}" docker-compose.prod.yml Caddyfile "$EC2_USER@$EC2_HOST:notificaciones/"
+          scp -r "${SSH_OPTS[@]}" docker-compose.prod.yml Caddyfile monitoreo "$EC2_USER@$EC2_HOST:notificaciones/"
           ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" bash -s <<REMOTO
           set -e
           cd ~/notificaciones
           # Sin estas variables el despliegue funcionaría a medias: mejor detenerse con un aviso claro.
-          for v in AMQP_URL DOMINIO CICLO_INTERVALO_S; do
+          for v in AMQP_URL DOMINIO CICLO_INTERVALO_S GRAFANA_ADMIN_PASSWORD; do
             grep -q "^\$v=." .env || { echo "Falta \$v en ~/notificaciones/.env"; exit 1; }
           done
           sed -i 's|^API_IMAGE=.*|API_IMAGE=$IMAGE|' .env
