@@ -16,8 +16,10 @@ from pydantic import (
     StrictInt,
     Tag,
     field_validator,
+    model_validator,
 )
 from pydantic.alias_generators import to_camel
+from pydantic.json_schema import SkipJsonSchema
 
 
 class _Base(BaseModel):
@@ -269,6 +271,49 @@ class RegistrarDestinatarioRequest(BaseModel):
         if not limpio:
             raise ValueError("El nombre no puede contener solo espacios")
         return limpio
+
+
+class ActualizarDestinatarioRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "minProperties": 1,
+            "examples": [{"activo": False}, {"nombre": "Turno B"}],
+        },
+    )
+
+    nombre: str | SkipJsonSchema[None] = Field(
+        default=None,
+        min_length=1,
+        max_length=120,
+        pattern=r"^[^\x00]+$",
+        description="Nuevo nombre del destinatario",
+    )
+    tipos: (
+        Annotated[list[Annotated[str, Field(min_length=1, max_length=60)]], Field(min_length=1)]
+        | SkipJsonSchema[None]
+    ) = Field(default=None, description="Lista completa de tipos que sustituye la actual")
+    activo: StrictBool | SkipJsonSchema[None] = Field(
+        default=None, description="Activa o desactiva el destinatario"
+    )
+
+    @field_validator("nombre", "tipos", "activo", mode="before")
+    @classmethod
+    def rechazar_nulos(cls, valor: Any) -> Any:
+        if valor is None:
+            raise ValueError("El campo no admite null")
+        return valor
+
+    @field_validator("nombre")
+    @classmethod
+    def validar_nombre(cls, valor: str) -> str:
+        return RegistrarDestinatarioRequest.validar_nombre(valor)
+
+    @model_validator(mode="after")
+    def exigir_cambios(self) -> "ActualizarDestinatarioRequest":
+        if not self.model_fields_set:
+            raise ValueError("Envíe al menos uno de los campos nombre, tipos o activo")
+        return self
 
 
 class DestinatarioIdResponse(BaseModel):

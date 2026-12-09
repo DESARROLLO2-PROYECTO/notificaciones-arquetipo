@@ -1,6 +1,45 @@
 {
   "components": {
     "schemas": {
+      "ActualizarDestinatarioRequest": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "activo": false
+          },
+          {
+            "nombre": "Turno B"
+          }
+        ],
+        "minProperties": 1,
+        "properties": {
+          "activo": {
+            "description": "Activa o desactiva el destinatario",
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "nombre": {
+            "description": "Nuevo nombre del destinatario",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nombre",
+            "type": "string"
+          },
+          "tipos": {
+            "description": "Lista completa de tipos que sustituye la actual",
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Tipos",
+            "type": "array"
+          }
+        },
+        "title": "ActualizarDestinatarioRequest",
+        "type": "object"
+      },
       "AcumulacionPedidosRequest": {
         "additionalProperties": false,
         "description": "Acumulación de pedidos que detecta Inventario. RESUELTA y REPUESTO la resuelven.\n\nNotificaciones no compara `cantidadPedidos` con `umbral`: el emisor decide cuándo hay\nacumulación (HU-NOT-06).",
@@ -1326,7 +1365,7 @@
     },
     "description": "Módulo de **Notificaciones** del software de fabricación de Cutit Saws. Inventario y Fabricación\nle reportan eventos (por ejemplo, stock bajo) y el módulo los registra, evita duplicados, los\npublica en una cola interna y los entrega al equipo destino.\n\n## Autenticación\n\nToda solicitud (excepto `/health` y esta documentación) lleva la llave del equipo en el header\n`X-API-Key`. Cada llave tiene un rol (`inventario`, `fabricacion` o `notificaciones`) y solo puede\nemitir los tipos de su rol. Una llave enviada en la URL o en el cuerpo se ignora. Las llaves las\nentrega Notificaciones por un canal privado y se guardan solo como hash.\n\n## Convenciones\n\n- JSON en `camelCase`; fechas en UTC con formato ISO 8601.\n- Un evento `DETECTADA` repetido mientras la alerta sigue activa **no** crea otra notificación:\n  responde `200` con el id existente y `duplicada: true`. Es seguro reintentar.\n- Errores: `401` y `403` responden `{\"mensaje\": \"Acceso denegado\"}`; `422` lista los campos con\n  problema; `500` no expone detalles internos.\n- Los mensajes de error no cambian entre versiones menores: puede comparar contra ellos.\n\n## Entrega al equipo destino\n\nCada notificación se publica en una cola interna y se entrega por **webhook** a la URL que el\nequipo registre (ver `webhooks` y HU-NOT-16/17). Desde el Sprint 3 las entregas llevan firma\nHMAC; el receptor debe ignorar las repetidas usando `X-Notification-Id`.",
     "title": "API de Notificaciones",
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2232,6 +2271,120 @@
           }
         ],
         "summary": "Registrar un destinatario de notificaciones",
+        "tags": [
+          "notificaciones"
+        ]
+      }
+    },
+    "/notificaciones/destinatarios/{id}": {
+      "patch": {
+        "description": "Modifica el nombre, los tipos o el estado del destinatario. Conserva los campos omitidos y el historial de correo. Administración puede actualizar destinatarios de cualquier rol.",
+        "operationId": "actualizarDestinatario",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActualizarDestinatarioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "La llave es válida pero su rol no puede hacer esta operación"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Destinatario no encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "El correo ya está activo en otro registro"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Los datos enviados no cumplen las reglas establecidas"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible actualizar el destinatario, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Actualizar un destinatario",
         "tags": [
           "notificaciones"
         ]

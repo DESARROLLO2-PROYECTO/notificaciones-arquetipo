@@ -110,7 +110,7 @@ def entorno(postgres, monkeypatch, caplog):
     get_engine.cache_clear()
 
 
-@pytest.mark.parametrize("historia", ["11", "01"])
+@pytest.mark.parametrize("historia", ["11", "01", "14"])
 def test_cada_historia_cumple_todos_sus_criterios(entorno, historia, monkeypatch, tmp_path):
     cliente, env = entorno
     monkeypatch.chdir(tmp_path)  # sin un .demo.env propio

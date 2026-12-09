@@ -1,4 +1,4 @@
-"""HU-NOT-13: registrar un destinatario de notificaciones."""
+"""Registro y actualización de destinatarios de notificaciones."""
 
 from typing import Any
 
@@ -74,3 +74,116 @@ def hu_13(c: Contexto) -> None:
         n = c.sql(f"select count(*) from destinatarios where email = 'falla-{corrida}@example.com'")
         if n:
             s.comprobar("Criterio 6", "no quedó un registro parcial", n[0][0] == "0")
+
+
+def hu_14(c: Contexto) -> None:
+    s = c.salida
+    rol = "inventario"
+    corrida = comun.corrida()
+    comun.encabezado(
+        c,
+        "HU-NOT-14 · Actualizar un destinatario",
+        "Edita los datos y el estado de un destinatario del equipo.",
+    )
+    alta = c.api.enviar(
+        "POST",
+        RUTA,
+        comun.llave(c, rol),
+        {
+            "correo": f"hu14-{corrida}@example.com",
+            "nombre": "Turno A",
+            "tipos": ["STOCK_BAJO_INSUMO"],
+        },
+    )
+    id_ = id_de(alta)
+    creado = alta.estado == 201 and isinstance(id_, int)
+    s.comprobar("Preparación", "destinatario registrado", creado)
+    if not creado:
+        return
+    ruta = f"{RUTA}/{id_}"
+
+    if c.toca(1):
+        s.criterio(1, "PATCH actualiza solo los campos enviados.")
+        r, ok = comun.pedir(
+            c, rol, "PATCH", ruta, {"nombre": "Turno B"}, 200, "Actualiza el nombre."
+        )
+        filas = c.sql(
+            "select d.nombre, d.activo, t.tipo_codigo from destinatarios d "
+            "join destinatario_tipos t on t.destinatario_id = d.id "
+            f"where d.id = {id_}"
+        )
+        s.comprobar(
+            "Criterio 1",
+            "200 y nombre nuevo con estado y tipos intactos",
+            ok
+            and mensaje_de(r) == "Destinatario actualizado correctamente"
+            and filas == [["Turno B", "t", "STOCK_BAJO_INSUMO"]],
+        )
+        s.pausa()
+
+    if c.toca(2):
+        s.criterio(2, "Desactivar excluye de nuevos correos y reactivar vuelve a incluir.")
+        cambios = ((False, "inactivo"), (True, "reactivado"))
+        cantidades = []
+        for activo, estado in cambios:
+            _, ok = comun.pedir(c, rol, "PATCH", ruta, {"activo": activo}, 200, estado)
+            producto = f"HU14-{corrida}-{estado}"
+            evento = c.api.enviar("POST", comun.RUTA, comun.llave(c, rol), comun.stock(producto))
+            filas = c.sql(
+                "select count(*) from envios_correo e join notificaciones n on n.id = e.notificacion_id "
+                f"where e.destinatario_id = {id_} and n.payload->>'productoId' = '{producto}'"
+            )
+            cantidades.append(filas if ok and evento.estado == 201 else [])
+        s.comprobar(
+            "Criterio 2",
+            "cero entregas programadas durante la baja y una tras reactivar",
+            cantidades == [[["0"]], [["1"]]],
+        )
+        s.pausa()
+
+    if c.toca(3):
+        s.criterio(3, "El destinatario y los tipos deben corresponder al rol de la llave.")
+        for actor, cambio in (
+            ("fabricacion", {"nombre": "Ajeno"}),
+            (rol, {"nombre": "Ajeno", "tipos": ["CONDICION_URGENTE"]}),
+        ):
+            r, ok = comun.pedir(c, actor, "PATCH", ruta, cambio, 403, "Se rechaza el cambio.")
+            s.comprobar(
+                "Criterio 3", "403 con Acceso denegado", ok and mensaje_de(r) == "Acceso denegado"
+            )
+        filas = c.sql(f"select nombre from destinatarios where id = {id_}")
+        s.comprobar(
+            "Criterio 3",
+            "El nombre original se conserva",
+            filas == [["Turno B" if c.toca(1) else "Turno A"]],
+        )
+        s.pausa()
+
+    if c.toca(4):
+        s.criterio(4, "Un identificador inexistente responde 404.")
+        r, ok = comun.pedir(c, rol, "PATCH", f"{RUTA}/0", {"activo": False}, 404, "No existe.")
+        s.comprobar(
+            "Criterio 4",
+            "404 con el mensaje esperado",
+            ok and mensaje_de(r) == "Destinatario no encontrado",
+        )
+        s.pausa()
+
+    if c.toca(5):
+        s.criterio(5, "Datos inválidos responden 422 con el mensaje de la historia.")
+        casos: list[tuple[str, str, dict[str, Any] | None]] = [
+            ("nombre vacío", ruta, {"nombre": ""}),
+            ("nombre demasiado largo", ruta, {"nombre": "x" * 121}),
+            ("tipos vacíos", ruta, {"tipos": []}),
+            ("tipo fuera del catálogo", ruta, {"tipos": ["OTRO"]}),
+            ("activo no booleano", ruta, {"activo": "false"}),
+        ]
+        comun.rechazos(
+            c,
+            "Criterio 5",
+            rol,
+            "PATCH",
+            casos,
+            "Los datos enviados no cumplen las reglas establecidas",
+        )
+        s.pausa()

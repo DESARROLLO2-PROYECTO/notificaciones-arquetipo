@@ -6,7 +6,12 @@ import pytest
 
 from app.domain.autenticacion_service import Identidad
 from app.domain.destinatario_service import ServicioDestinatarios
-from app.domain.errores import DestinatarioDuplicado, NoAutorizado, TipoDestinatarioInvalido
+from app.domain.errores import (
+    DestinatarioDuplicado,
+    NoAutorizado,
+    NoEncontrado,
+    TipoDestinatarioInvalido,
+)
 from app.domain.puertos import DestinatarioRepository, TipoNotificacion, TipoNotificacionRepository
 
 INVENTARIO = Identidad(equipo_id=1, rol="inventario")
@@ -136,3 +141,43 @@ def test_listar_administracion_sin_resultados(repositorios):
     assert listado.total == 0
     assert listado.total_paginas == 0
     assert listado.mensaje == "No hay destinatarios registrados"
+
+
+def test_actualizar_conserva_ometidos_y_admite_false(repositorios):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = INVENTARIO.equipo_id
+
+    servicio.actualizar(INVENTARIO, 7, activo=False)
+
+    repo.actualizar.assert_called_once_with(7, nombre=None, tipos=None, activo=False)
+
+
+def test_administracion_actualiza_otro_equipo_con_tipos_sin_duplicados(repositorios):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = INVENTARIO.equipo_id
+
+    servicio.actualizar(ADMINISTRACION, 7, nombre="Turno B", tipos=[URGENTE.codigo] * 2)
+
+    repo.actualizar.assert_called_once_with(
+        7, nombre="Turno B", tipos=(URGENTE.codigo,), activo=None
+    )
+
+
+@pytest.mark.parametrize(
+    ("equipo", "tipos", "error"),
+    [
+        (None, None, NoEncontrado),
+        (2, None, NoAutorizado),
+        (1, [URGENTE.codigo], NoAutorizado),
+        (1, ["SIN_CATALOGO"], TipoDestinatarioInvalido),
+        (1, [], TipoDestinatarioInvalido),
+    ],
+)
+def test_actualizar_rechaza_antes_de_guardar(repositorios, equipo, tipos, error):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = equipo
+
+    with pytest.raises(error):
+        servicio.actualizar(INVENTARIO, 7, nombre="Rechazado", tipos=tipos)
+
+    repo.actualizar.assert_not_called()
