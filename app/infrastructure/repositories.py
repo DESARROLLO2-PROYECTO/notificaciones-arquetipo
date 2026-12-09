@@ -5,7 +5,8 @@ from datetime import datetime
 from types import TracebackType
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, select, update
+from psycopg.errors import UniqueViolation
+from sqlalchemy import and_, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.domain import puertos
 from app.domain.errores import (
     ClaveDuplicada,
+    CorreoDestinatarioActivo,
     DestinatarioDuplicado,
     ErrorConcurrenciaAlerta,
     NoEncontrado,
@@ -158,6 +160,42 @@ class DestinatarioRepo:
             select(tabla.id).where(tabla.activo, func.lower(tabla.email) == func.lower(correo))
         )
 
+    def obtener_equipo_id(self, id: int) -> int | None:
+        tabla = m.Destinatario
+        return self._s.scalar(select(tabla.equipo_id).where(tabla.id == id))
+
+    def actualizar(
+        self,
+        id: int,
+        *,
+        nombre: str | None = None,
+        tipos: tuple[str, ...] | None = None,
+        activo: bool | None = None,
+    ) -> None:
+        tabla = m.Destinatario
+        asociacion = m.DestinatarioTipo
+        try:
+            with self._s.begin_nested():
+                registro = self._s.scalar(select(tabla).where(tabla.id == id).with_for_update())
+                if registro is None:
+                    raise NoEncontrado("Destinatario no encontrado")
+                if nombre is not None:
+                    registro.nombre = nombre
+                if activo is not None:
+                    registro.activo = activo
+                if tipos is not None:
+                    self._s.execute(delete(asociacion).where(asociacion.destinatario_id == id))
+                    self._s.add_all(
+                        asociacion(destinatario_id=id, tipo_codigo=codigo) for codigo in tipos
+                    )
+        except IntegrityError as error:
+            if (
+                isinstance(error.orig, UniqueViolation)
+                and error.orig.diag.constraint_name == "uq_destinatarios_email_activo"
+            ):
+                raise CorreoDestinatarioActivo() from error
+            raise
+
     def activos_por_tipo(self, tipo: str) -> list[puertos.DestinatarioCorreo]:
         tabla = m.Destinatario
         filas = self._s.scalars(
@@ -196,6 +234,60 @@ class DestinatarioRepo:
             for codigo in destinatario.tipos
         )
         return destinatario_id
+
+    def listar(
+        self,
+        *,
+        equipo_id: int | None,
+        activo: bool | None,
+        limite: int,
+        desplazamiento: int,
+    ) -> tuple[list[puertos.DestinatarioListado], int]:
+        tabla = m.Destinatario
+        filtros = []
+
+        if equipo_id is not None:
+            filtros.append(tabla.equipo_id == equipo_id)
+        if activo is not None:
+            filtros.append(tabla.activo == activo)
+
+        total = self._s.scalar(select(func.count()).select_from(tabla).where(*filtros)) or 0
+
+        filas = self._s.scalars(
+            select(tabla)
+            .where(*filtros)
+            .order_by(tabla.creado_at.desc(), tabla.id.desc())
+            .offset(desplazamiento)
+            .limit(limite)
+        ).all()
+
+        if not filas:
+            return [], total
+
+        ids = [fila.id for fila in filas]
+        tipo = m.DestinatarioTipo
+        filas_tipos = self._s.execute(
+            select(tipo.destinatario_id, tipo.tipo_codigo)
+            .where(tipo.destinatario_id.in_(ids))
+            .order_by(tipo.tipo_codigo)
+        )
+
+        tipos_por_id: dict[int, list[str]] = {id_: [] for id_ in ids}
+        for destinatario_id, codigo in filas_tipos:
+            tipos_por_id[destinatario_id].append(codigo)
+
+        items = [
+            puertos.DestinatarioListado(
+                id=fila.id,
+                nombre=fila.nombre,
+                correo=fila.email,
+                tipos=tuple(tipos_por_id[fila.id]),
+                activo=fila.activo,
+                fecha_registro=fila.creado_at,
+            )
+            for fila in filas
+        ]
+        return items, total
 
 
 def _destinatario_a_dominio(fila: m.Destinatario) -> puertos.DestinatarioCorreo:

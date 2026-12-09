@@ -102,6 +102,31 @@ def test_notificacion_request_acepta_casos_validos_y_limites(cambios):
 
 
 @pytest.mark.parametrize(
+    ("enviado", "guardado"),
+    [
+        (4, 4),
+        (75.25, 75.25),
+        (12.5, 12.5),
+        (12.123456, 12.1235),
+        (0.00005, 0.0001),
+        (0.00004, 0),
+        (3.99999, 4),
+        (10.0, 10),
+        (1_000_000.0, 1_000_000),
+    ],
+)
+def test_existencias_con_decimales_se_redondean_a_4(enviado, guardado):
+    req = CrearNotificacionRequest.model_validate(
+        _payload_valido(stockActual=enviado, stockMinimo=enviado)
+    )
+
+    datos = req.model_dump(mode="json")
+    assert datos["stockActual"] == datos["stockMinimo"] == guardado
+    # Un valor sin parte decimal se conserva entero, como lo enviaban antes los equipos
+    assert type(datos["stockActual"]) is type(guardado)
+
+
+@pytest.mark.parametrize(
     "campo_a_eliminar",
     ["tipo", "productoId", "nombre", "stockActual", "stockMinimo"],
 )
@@ -136,13 +161,14 @@ def test_notificacion_request_rechaza_campos_obligatorios_faltantes(campo_a_elim
         # stockActual inválido
         {"stockActual": -1},
         {"stockActual": 1_000_001},
-        {"stockActual": 5.5},
+        {"stockActual": -0.0001},
+        {"stockActual": 1_000_000.5},
         {"stockActual": "5"},
         {"stockActual": True},
         # stockMinimo inválido
         {"stockMinimo": -1},
         {"stockMinimo": 1_000_001},
-        {"stockMinimo": 10.1},
+        {"stockMinimo": float("nan")},
         {"stockMinimo": "10"},
         {"stockMinimo": False},
         # evento inválido

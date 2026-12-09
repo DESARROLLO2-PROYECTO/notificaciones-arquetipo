@@ -23,6 +23,7 @@ from app.api.schemas import (
 from app.api.webhooks import registrar_webhooks
 from app.domain.errores import (
     CallbackNoRegistrado,
+    CorreoDestinatarioActivo,
     DestinatarioDuplicado,
     ErrorDominio,
     NoAutenticado,
@@ -45,6 +46,7 @@ _ESTADOS: dict[type[ErrorDominio], int] = {
     NoEncontrado: 404,
     CallbackNoRegistrado: 404,
     NombreDuplicado: 409,
+    CorreoDestinatarioActivo: 409,
     TipoNotificacionInvalido: 422,
 }
 
@@ -57,15 +59,20 @@ def _estado_de(e: ErrorDominio) -> int:
 
 
 # Atrapa errores 500 de error de tipado
-def _error_dominio(_: Request, e: Exception) -> JSONResponse:
+def _error_dominio(request: Request, e: Exception) -> JSONResponse:
     assert isinstance(e, ErrorDominio)
     status_code = _estado_de(e)
     if isinstance(e, DestinatarioDuplicado):
         return JSONResponse({"id": e.destinatario_id, "mensaje": e.mensaje}, status_code=409)
     if isinstance(e, TipoDestinatarioInvalido):
+        mensaje = (
+            destinatarios.MENSAJE_VALIDACION_ACTUALIZACION
+            if request.method == "PATCH"
+            else MENSAJE_VALIDACION_DESTINATARIO
+        )
         return JSONResponse(
             {
-                "mensaje": MENSAJE_VALIDACION_DESTINATARIO,
+                "mensaje": mensaje,
                 "errores": [{"campo": "tipos", "error": e.mensaje}],
             },
             status_code=422,
@@ -108,6 +115,8 @@ def _error_validacion(request: Request, e: Exception) -> JSONResponse:
     ruta_path = getattr(ruta, "path", request.url.path)
     if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
         mensaje = MENSAJE_VALIDACION_DESTINATARIO
+    elif ruta_path == destinatarios.RUTA_DESTINATARIOS + destinatarios.RUTA_ACTUALIZAR_DESTINATARIO:
+        mensaje = destinatarios.MENSAJE_VALIDACION_ACTUALIZACION
     elif (
         request.method == "PUT"
         and ruta_path == callbacks.RUTA_CALLBACKS
@@ -148,6 +157,10 @@ def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
     ruta_path = getattr(ruta, "path", None)
     if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
         mensaje = destinatarios.MENSAJE_ERROR_REGISTRO
+    elif request.method == "GET" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
+        mensaje = destinatarios.MENSAJE_ERROR_CONSULTA
+    elif ruta_path == destinatarios.RUTA_DESTINATARIOS + destinatarios.RUTA_ACTUALIZAR_DESTINATARIO:
+        mensaje = destinatarios.MENSAJE_ERROR_ACTUALIZACION
     elif ruta_path == callbacks.RUTA_CALLBACKS:
         mensaje = MENSAJE_ERROR_CALLBACK
     elif ruta_path == "/notificaciones":

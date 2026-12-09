@@ -2,22 +2,44 @@
 
 import re
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from email_validator import validate_email
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Discriminator,
     Field,
+    PlainSerializer,
     StrictBool,
     StrictInt,
     Tag,
     field_validator,
+    model_validator,
 )
 from pydantic.alias_generators import to_camel
+from pydantic.json_schema import SkipJsonSchema
+
+_CUATRO_DECIMALES = Decimal("0.0001")
+
+
+def _redondear_existencia(valor: float) -> float:
+    """Deja como máximo 4 decimales (mitad hacia arriba); un valor entero se conserva entero."""
+    redondeado = Decimal(repr(valor)).quantize(_CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+    return int(redondeado) if redondeado == redondeado.to_integral_value() else float(redondeado)
+
+
+# Existencia o mínimo de stock: número con o sin decimales, de 0 a 1.000.000, redondeado a 4.
+Existencia = Annotated[
+    float,
+    Field(strict=True, ge=0, le=1_000_000, allow_inf_nan=False),
+    AfterValidator(_redondear_existencia),
+    PlainSerializer(lambda valor: valor, return_type=int | float),
+]
 
 
 class _Base(BaseModel):
@@ -94,11 +116,11 @@ class CrearNotificacionRequest(BaseModel):
         description="Código del artículo: entero o texto de 1 a 50 (letras, números y guion)"
     )
     nombre: str = Field(min_length=1, max_length=100, description="Nombre del artículo")
-    stockActual: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = Field(
-        description="Existencia actual"
+    stockActual: Existencia = Field(
+        description="Existencia actual, de 0 a 1.000.000; se redondea a 4 decimales"
     )
-    stockMinimo: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = Field(
-        description="Mínimo establecido"
+    stockMinimo: Existencia = Field(
+        description="Mínimo establecido, de 0 a 1.000.000; se redondea a 4 decimales"
     )
 
     @field_validator("productoId")
@@ -271,9 +293,70 @@ class RegistrarDestinatarioRequest(BaseModel):
         return limpio
 
 
+class ActualizarDestinatarioRequest(_Base):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "minProperties": 1,
+            "examples": [{"activo": False}, {"nombre": "Turno B"}],
+        },
+    )
+
+    nombre: str | SkipJsonSchema[None] = Field(
+        default=None,
+        min_length=1,
+        max_length=120,
+        pattern=r"^[^\x00]+$",
+        description="Nuevo nombre del destinatario",
+    )
+    tipos: (
+        Annotated[list[Annotated[str, Field(min_length=1, max_length=60)]], Field(min_length=1)]
+        | SkipJsonSchema[None]
+    ) = Field(default=None, description="Lista completa de tipos que sustituye la actual")
+    activo: StrictBool | SkipJsonSchema[None] = Field(
+        default=None, description="Activa o desactiva el destinatario"
+    )
+
+    @field_validator("nombre", "tipos", "activo", mode="before")
+    @classmethod
+    def rechazar_nulos(cls, valor: Any) -> Any:
+        if valor is None:
+            raise ValueError("El campo no admite null")
+        return valor
+
+    @field_validator("nombre")
+    @classmethod
+    def validar_nombre(cls, valor: str) -> str:
+        return RegistrarDestinatarioRequest.validar_nombre(valor)
+
+    @model_validator(mode="after")
+    def exigir_cambios(self) -> "ActualizarDestinatarioRequest":
+        if not self.model_fields_set:
+            raise ValueError("Envíe al menos uno de los campos nombre, tipos o activo")
+        return self
+
+
 class DestinatarioIdResponse(BaseModel):
     id: int
     mensaje: str
+
+
+class ItemDestinatarioResponse(_Base):
+    id: int = Field(description="Identificador del destinatario")
+    correo: str = Field(description="Dirección de correo registrada")
+    nombre: str = Field(description="Nombre del destinatario")
+    tipos: list[str] = Field(description="Códigos de los tipos de notificación suscritos")
+    activo: bool = Field(description="Indica si el destinatario puede recibir correos")
+    fecha_registro: datetime = Field(description="Fecha de registro en UTC")
+
+
+class ListadoDestinatariosResponse(_Base):
+    items: list[ItemDestinatarioResponse] = Field(description="Destinatarios de la página")
+    pagina: int = Field(description="Número de página solicitada")
+    tamano: int = Field(description="Tamaño de página solicitado")
+    total_paginas: int = Field(description="Número de páginas que cumplen los filtros")
+    total: int = Field(description="Número de destinatarios que cumplen los filtros")
+    mensaje: str | None = Field(default=None, description="Mensaje cuando la consulta está vacía")
 
 
 MENSAJE_URL_CALLBACK = "La URL del callback no es válida: debe ser una dirección https pública"
@@ -385,8 +468,8 @@ class ItemNotificacionResponse(BaseModel):
     # stock bajo
     productoId: str | None = None
     nombre: str | None = None
-    stockActual: int | None = None
-    stockMinimo: int | None = None
+    stockActual: int | float | None = None
+    stockMinimo: int | float | None = None
     # condición urgente
     codigoCondicion: str | None = None
     descripcion: str | None = None

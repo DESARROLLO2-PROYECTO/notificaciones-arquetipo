@@ -6,7 +6,12 @@ import pytest
 
 from app.domain.autenticacion_service import Identidad
 from app.domain.destinatario_service import ServicioDestinatarios
-from app.domain.errores import DestinatarioDuplicado, NoAutorizado, TipoDestinatarioInvalido
+from app.domain.errores import (
+    DestinatarioDuplicado,
+    NoAutorizado,
+    NoEncontrado,
+    TipoDestinatarioInvalido,
+)
 from app.domain.puertos import DestinatarioRepository, TipoNotificacion, TipoNotificacionRepository
 
 INVENTARIO = Identidad(equipo_id=1, rol="inventario")
@@ -106,3 +111,73 @@ def test_correo_duplicado_conserva_el_id_del_existente(repositorios):
         servicio.registrar(INVENTARIO, "equipo@example.com", "Equipo", [STOCK.codigo])
 
     assert error.value.destinatario_id == 12
+
+
+def test_listar_filtra_por_equipo_y_estado_y_calcula_la_paginacion(repositorios):
+    repo, servicio = repositorios
+    repo.listar.return_value = ([], 25)
+
+    listado = servicio.listar(INVENTARIO, pagina=3, tamano=20, activo=False)
+
+    repo.listar.assert_called_once_with(
+        equipo_id=INVENTARIO.equipo_id, activo=False, limite=20, desplazamiento=40
+    )
+    assert listado.items == []
+    assert listado.pagina == 3
+    assert listado.tamano == 20
+    assert listado.total == 25
+    assert listado.total_paginas == 2
+    assert listado.mensaje is None
+
+
+def test_listar_administracion_sin_resultados(repositorios):
+    repo, servicio = repositorios
+    repo.listar.return_value = ([], 0)
+
+    listado = servicio.listar(ADMINISTRACION, pagina=1, tamano=20)
+
+    repo.listar.assert_called_once_with(equipo_id=None, activo=None, limite=20, desplazamiento=0)
+    assert listado.items == []
+    assert listado.total == 0
+    assert listado.total_paginas == 0
+    assert listado.mensaje == "No hay destinatarios registrados"
+
+
+def test_actualizar_conserva_ometidos_y_admite_false(repositorios):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = INVENTARIO.equipo_id
+
+    servicio.actualizar(INVENTARIO, 7, activo=False)
+
+    repo.actualizar.assert_called_once_with(7, nombre=None, tipos=None, activo=False)
+
+
+def test_administracion_actualiza_otro_equipo_con_tipos_sin_duplicados(repositorios):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = INVENTARIO.equipo_id
+
+    servicio.actualizar(ADMINISTRACION, 7, nombre="Turno B", tipos=[URGENTE.codigo] * 2)
+
+    repo.actualizar.assert_called_once_with(
+        7, nombre="Turno B", tipos=(URGENTE.codigo,), activo=None
+    )
+
+
+@pytest.mark.parametrize(
+    ("equipo", "tipos", "error"),
+    [
+        (None, None, NoEncontrado),
+        (2, None, NoAutorizado),
+        (1, [URGENTE.codigo], NoAutorizado),
+        (1, ["SIN_CATALOGO"], TipoDestinatarioInvalido),
+        (1, [], TipoDestinatarioInvalido),
+    ],
+)
+def test_actualizar_rechaza_antes_de_guardar(repositorios, equipo, tipos, error):
+    repo, servicio = repositorios
+    repo.obtener_equipo_id.return_value = equipo
+
+    with pytest.raises(error):
+        servicio.actualizar(INVENTARIO, 7, nombre="Rechazado", tipos=tipos)
+
+    repo.actualizar.assert_not_called()
