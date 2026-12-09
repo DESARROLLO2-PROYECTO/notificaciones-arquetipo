@@ -40,7 +40,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose -f docker-compose.yml config -q
-          API_IMAGE=notificaciones:ci DOMINIO=localhost docker compose -f docker-compose.prod.yml config -q
+          API_IMAGE=notificaciones:ci DOMINIO=localhost GRAFANA_ADMIN_PASSWORD=ci docker compose -f docker-compose.prod.yml config -q
       - name: SonarCloud
         # Se activa con la variable de repo SONAR_ENABLED=true (los secrets no se pueden usar en un if).
         # El token vive solo en este paso: las pruebas y el build no lo ven.

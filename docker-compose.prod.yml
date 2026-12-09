@@ -95,6 +95,68 @@ services:
         condition: service_healthy
     networks: [notif_net]
 
+  # --- Monitoreo (especificaciones §7: Prometheus y Grafana) ---
+  # Ninguno publica puertos: Prometheus y node-exporter solo se ven dentro de la red de Docker y
+  # Grafana sale por Caddy con HTTPS en grafana.<DOMINIO>. Los límites de memoria evitan que el
+  # monitoreo le quite memoria a la API.
+
+  prometheus:
+    # Lee /metrics de la API y los recursos del servidor cada 15 s (monitoreo/prometheus.yml).
+    image: prom/prometheus:v3.4.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - ./monitoreo/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 300m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [notif_net]
+
+  node-exporter:
+    # Consumo del servidor (CPU, memoria, disco y red): lee el sistema del host en modo lectura.
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    networks: [notif_net]
+
+  grafana:
+    # Dashboards "Notificaciones · Servicio" y "Notificaciones · Servidor", ya cargados al arrancar.
+    # Usuario admin; la clave sale del .env y Grafana la guarda en su volumen la primera vez.
+    image: grafana/grafana-oss:12.0.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?falta GRAFANA_ADMIN_PASSWORD en .env}
+      GF_SERVER_ROOT_URL: https://grafana.${DOMINIO:?falta DOMINIO en .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: America/Bogota
+    volumes:
+      - ./monitoreo/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoreo/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 300m
+    depends_on: [prometheus]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [notif_net]
+
 networks:
   notif_net:
 
@@ -102,3 +164,5 @@ volumes:
   notif_pgdata:
   caddy_data:
   caddy_config:
+  prometheus_data:
+  grafana_data:
