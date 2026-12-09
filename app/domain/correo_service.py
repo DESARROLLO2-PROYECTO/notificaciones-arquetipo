@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
+from math import isfinite
 from uuid import UUID, uuid5
 
 from email_validator import validate_email
@@ -65,7 +66,9 @@ def _armar_correo(notificacion: Notificacion | None, envio: EnvioCorreo) -> Corr
         valor = notificacion.payload.get(clave)
         if isinstance(valor, str) and valor.strip():
             valores[clave] = valor.strip()
-        elif type(valor) is int:
+        elif type(valor) is int or (
+            clave in ("stockActual", "stockMinimo") and type(valor) is float and isfinite(valor)
+        ):
             valores[clave] = str(valor)
         else:
             raise ValueError(f"Campo incompleto: {clave}")
