@@ -68,6 +68,31 @@ def _registrar(client, llaves):
     return client.post("/notificaciones", headers={"X-API-Key": llaves["inventario"]}, json=CUERPO)
 
 
+def test_envia_el_correo_de_stock_con_las_cantidades_redondeadas(client, llaves, proveedor):
+    solicitudes, _, _ = proveedor
+    correo = "decimal@example.com"
+    _destinatario(client, llaves, correo)
+    inventario = {"X-API-Key": llaves["inventario"]}
+
+    respuesta = client.post(
+        "/notificaciones",
+        headers=inventario,
+        json={**CUERPO, "stockActual": 4.123456, "stockMinimo": 10.50001},
+    )
+
+    assert respuesta.status_code == 201, respuesta.text
+    (solicitud,) = solicitudes
+    assert solicitud["to"][0]["email"] == correo
+    assert "Existencia actual: 4.1235" in solicitud["textContent"].splitlines()
+    assert "Mínimo: 10.5" in solicitud["textContent"].splitlines()
+
+    detalle = client.get(f"/notificaciones/estado/{respuesta.json()['id']}", headers=inventario)
+    assert detalle.status_code == 200, detalle.text
+    (envio,) = detalle.json()["correos"]
+    assert envio["intentos"] == 1
+    assert envio["fechaEnvio"] is not None
+
+
 def test_patch_desactiva_y_reanuda_correos_sin_borrar_historial(
     client, llaves, postgres, proveedor
 ):
