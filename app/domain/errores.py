@@ -62,11 +62,6 @@ class DestinatarioDuplicado(ErrorDominio):
         self.destinatario_id = destinatario_id
 
 
-class CorreoDestinatarioActivo(ErrorDominio):
-    def __init__(self) -> None:
-        super().__init__("Ya existe un destinatario activo con ese correo")
-
-
 class UrlCallbackInvalida(ErrorDominio):
     """422: la URL del callback no es una dirección https pública."""
 

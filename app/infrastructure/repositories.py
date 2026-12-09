@@ -5,8 +5,7 @@ from datetime import datetime
 from types import TracebackType
 from uuid import UUID
 
-from psycopg.errors import UniqueViolation
-from sqlalchemy import and_, case, delete, func, select, update
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.domain import puertos
 from app.domain.errores import (
     ClaveDuplicada,
-    CorreoDestinatarioActivo,
     DestinatarioDuplicado,
     ErrorConcurrenciaAlerta,
     NoEncontrado,
@@ -159,42 +157,6 @@ class DestinatarioRepo:
         return self._s.scalar(
             select(tabla.id).where(tabla.activo, func.lower(tabla.email) == func.lower(correo))
         )
-
-    def obtener_equipo_id(self, id: int) -> int | None:
-        tabla = m.Destinatario
-        return self._s.scalar(select(tabla.equipo_id).where(tabla.id == id))
-
-    def actualizar(
-        self,
-        id: int,
-        *,
-        nombre: str | None = None,
-        tipos: tuple[str, ...] | None = None,
-        activo: bool | None = None,
-    ) -> None:
-        tabla = m.Destinatario
-        asociacion = m.DestinatarioTipo
-        try:
-            with self._s.begin_nested():
-                registro = self._s.scalar(select(tabla).where(tabla.id == id).with_for_update())
-                if registro is None:
-                    raise NoEncontrado("Destinatario no encontrado")
-                if nombre is not None:
-                    registro.nombre = nombre
-                if activo is not None:
-                    registro.activo = activo
-                if tipos is not None:
-                    self._s.execute(delete(asociacion).where(asociacion.destinatario_id == id))
-                    self._s.add_all(
-                        asociacion(destinatario_id=id, tipo_codigo=codigo) for codigo in tipos
-                    )
-        except IntegrityError as error:
-            if (
-                isinstance(error.orig, UniqueViolation)
-                and error.orig.diag.constraint_name == "uq_destinatarios_email_activo"
-            ):
-                raise CorreoDestinatarioActivo() from error
-            raise
 
     def activos_por_tipo(self, tipo: str) -> list[puertos.DestinatarioCorreo]:
         tabla = m.Destinatario

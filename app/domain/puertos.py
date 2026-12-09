@@ -105,16 +105,6 @@ class DestinatarioListado:
 class DestinatarioRepository(Protocol):
     def crear(self, destinatario: NuevoDestinatario) -> int: ...
     def activos_por_tipo(self, tipo: str) -> list[DestinatarioCorreo]: ...
-    def obtener_equipo_id(self, id: int) -> int | None: ...
-    def actualizar(
-        self,
-        id: int,
-        *,
-        nombre: str | None = None,
-        tipos: tuple[str, ...] | None = None,
-        activo: bool | None = None,
-    ) -> None: ...
-
     def listar(
         self,
         *,

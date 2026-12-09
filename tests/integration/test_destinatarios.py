@@ -9,10 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.api.aplicacion import construir_app
 from app.domain.api_key_service import ApiKeyService
-from app.domain.errores import CorreoDestinatarioActivo
 from app.infrastructure.db import get_engine
 from app.infrastructure.models import Destinatario, DestinatarioTipo, Equipo
-from app.infrastructure.repositories import ApiKeyRepo, DestinatarioRepo
+from app.infrastructure.repositories import ApiKeyRepo
 
 RUTA = "/notificaciones/destinatarios"
 INVENTARIO = "inventario"
@@ -196,31 +195,3 @@ def test_falla_al_guardar_tipos_revierte_destinatario_y_responde_500(enviar, pos
         "mensaje": "No fue posible registrar el destinatario, intente de nuevo"
     }
     assert_sin_registros(postgres)
-
-
-def test_actualizacion_parcial_del_repositorio_y_conflicto_de_reactivacion(enviar, postgres):
-    id = enviar(CUERPO).json()["id"]
-    with Session(postgres) as session, session.begin():
-        repo = DestinatarioRepo(session)
-        registro = session.get(Destinatario, id)
-        assert registro is not None
-        assert repo.obtener_equipo_id(id) == registro.equipo_id
-        assert repo.obtener_equipo_id(-1) is None
-        repo.actualizar(id, activo=False)
-        assert registro.nombre == CUERPO["nombre"]
-        assert not registro.activo
-
-    assert enviar(CUERPO).status_code == 201
-    with Session(postgres) as session, session.begin():
-        repo = DestinatarioRepo(session)
-        repo.actualizar(id, nombre="Editado", tipos=("ACUMULACION_PEDIDOS",))
-        with pytest.raises(CorreoDestinatarioActivo):
-            repo.actualizar(id, nombre="Revertido", tipos=(STOCK,), activo=True)
-
-        registro = session.get(Destinatario, id)
-        assert registro is not None
-        assert registro.nombre == "Editado"
-        assert not registro.activo
-        assert session.scalars(
-            select(DestinatarioTipo.tipo_codigo).where(DestinatarioTipo.destinatario_id == id)
-        ).all() == ["ACUMULACION_PEDIDOS"]
