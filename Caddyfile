@@ -1,12 +1,27 @@
 # Proxy inverso con HTTPS automático (Let's Encrypt). Lo levanta docker-compose.prod.yml.
 # DOMINIO viene del .env: un nombre que apunte a la IP del servidor (p. ej. 3-147-227-180.sslip.io)
 # con los puertos 80 y 443 abiertos. Con DOMINIO=localhost usa un certificado local (pruebas).
-{$DOMINIO} {
-	encode zstd gzip
-	reverse_proxy api:8000
+
+(seguridad) {
 	header {
 		Strict-Transport-Security "max-age=15552000"
 		X-Content-Type-Options "nosniff"
 		-Server
 	}
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+	# /metrics es para Prometheus, que la lee dentro de la red de Docker: desde afuera no existe.
+	respond /metrics* 404
+	reverse_proxy api:8000
+	import seguridad
+}
+
+# Grafana (monitoreo). sslip.io resuelve cualquier subdominio a la misma IP, así que no hay que
+# registrar nada: Caddy pide un certificado aparte para este nombre.
+grafana.{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy grafana:3000
+	import seguridad
 }

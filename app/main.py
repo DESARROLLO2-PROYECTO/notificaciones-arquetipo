@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from app.api.aplicacion import construir_app
 from app.config import get_settings
 from app.infrastructure.log_acceso import OcultarQuery
+from app.infrastructure.metricas import instrumentar
 
 
 def create_app() -> FastAPI:
@@ -16,7 +17,7 @@ def create_app() -> FastAPI:
     acceso = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, OcultarQuery) for f in acceso.filters):
         acceso.addFilter(OcultarQuery())
-    return construir_app()
+    return instrumentar(construir_app())
 
 
 app = create_app()
