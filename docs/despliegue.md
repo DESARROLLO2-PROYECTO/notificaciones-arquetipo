@@ -1,7 +1,7 @@
 # Despliegue en la EC2
 
 Lo despliega `.github/workflows/cd.yml` cuando el CI de `main` termina bien: copia
-`docker-compose.prod.yml` y el `Caddyfile` a `~/notificaciones/`, descarga la imagen del commit,
+`docker-compose.prod.yml`, el `Caddyfile` y la carpeta `monitoreo/` a `~/notificaciones/`, descarga la imagen del commit,
 levanta todo y verifica `/health` (en el servidor y por HTTPS).
 
 ## Qué corre
@@ -10,14 +10,24 @@ levanta todo y verifica `/health` (en el servidor y por HTTPS).
 |---|---|---|
 | `db` | PostgreSQL 16 | Volumen `notif_pgdata`. Sin puertos hacia afuera |
 | `api` | La API (FastAPI) | Aplica las migraciones al arrancar. Escucha solo en `127.0.0.1:8090` |
-| `planificador` | Misma imagen, otro proceso | Cada `CICLO_INTERVALO_S` (300 s) cierra alertas vencidas y reintenta publicaciones pendientes |
-| `caddy` | Proxy inverso con HTTPS | Puertos 80 y 443; pide y renueva el certificado (Let's Encrypt). Volumen `caddy_data` |
+| `planificador` | Misma imagen, otro proceso | Cada `CICLO_INTERVALO_S` (300 s) cierra alertas vencidas y reintenta publicaciones, entregas y correos pendientes |
+| `worker` | Misma imagen, otro proceso | Lee la cola de cada destino y entrega cada notificación al callback de su equipo (HU-NOT-17) |
+| `caddy` | Proxy inverso con HTTPS | Puertos 80 y 443; pide y renueva los certificados (Let's Encrypt) de la API y de Grafana. Volumen `caddy_data`. Bloquea `/metrics` desde afuera |
+| `prometheus` | Monitoreo | Lee `/metrics` de la API y los recursos del servidor cada 15 s; guarda 15 días (máximo 1 GB). Volumen `prometheus_data`. Sin puertos |
+| `node-exporter` | Monitoreo | CPU, memoria, disco y red del servidor, leídos del host en modo lectura. Sin puertos |
+| `grafana` | Monitoreo | `https://grafana.<DOMINIO>`, usuario `admin`. Dashboards "Notificaciones · Servicio" y "Notificaciones · Servidor", cargados desde `monitoreo/grafana`. Volumen `grafana_data` |
 
-El broker (CloudAMQP) y el correo son servicios externos: no corren en la EC2.
+El broker (CloudAMQP) y el correo (Brevo) son servicios externos: no corren en la EC2.
+
+La instancia es una **t3.small** (2 vCPU, 2 GB) desde el 8 de diciembre de 2026: con la t3.micro
+(1 GB) quedaban unos 217 MB libres, sin espacio para el monitoreo. Prometheus y Grafana tienen un
+límite de 300 MB cada uno y node-exporter de 64 MB; en la prueba local usaron unos 155 MB entre los
+tres.
 
 ## `~/notificaciones/.env` (no se sube a git)
 
-El CD se detiene con un aviso si faltan `AMQP_URL`, `DOMINIO` o `CICLO_INTERVALO_S`.
+El CD se detiene con un aviso si faltan `AMQP_URL`, `DOMINIO`, `CICLO_INTERVALO_S` o
+`GRAFANA_ADMIN_PASSWORD`.
 
 | Variable | Valor |
 |---|---|
@@ -27,7 +37,19 @@ El CD se detiene con un aviso si faltan `AMQP_URL`, `DOMINIO` o `CICLO_INTERVALO
 | `AMQP_URL` | URL `amqps://...` de CloudAMQP (secreto) |
 | `AMQP_TIMEOUT_S` | `10` |
 | `CICLO_INTERVALO_S` | `300` |
+| `BREVO_API_KEY`, `BREVO_REMITENTE_EMAIL`, `BREVO_REMITENTE_NOMBRE`, `BREVO_TIMEOUT_S` | Correo de HU-NOT-04 (la llave es secreta). Sin ellas la API arranca, pero los correos fallan |
 | `DOMINIO` | `3-147-227-180.sslip.io` (nombre que apunta a la IP del servidor) |
+| `GRAFANA_ADMIN_PASSWORD` | Clave del usuario `admin` de Grafana (secreto). Grafana la usa solo la primera vez que arranca |
+
+Para crear la clave de Grafana sin que pase por ningún chat ni archivo del repositorio:
+
+```bash
+cd ~/notificaciones
+printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '/+=')" >> .env
+```
+
+Si después se cambia en el `.env`, Grafana no la toma: hay que cambiarla desde su interfaz o con
+`docker compose -f docker-compose.prod.yml exec grafana grafana cli admin reset-admin-password <clave>`.
 
 ## Antes del primer despliegue con HTTPS
 
@@ -52,7 +74,7 @@ certificado se pide de nuevo en el primer despliegue: verifique que `/health` re
 
 ```bash
 cd ~/notificaciones
-docker compose -f docker-compose.prod.yml ps              # los 4 servicios arriba
+docker compose -f docker-compose.prod.yml ps              # los 8 servicios arriba
 docker compose -f docker-compose.prod.yml logs --tail 20 planificador   # "Ciclo completado"
 docker compose -f docker-compose.prod.yml logs --tail 20 caddy          # certificado obtenido
 
@@ -62,6 +84,15 @@ for rol in inventario fabricacion notificaciones; do
 done
 
 curl https://3-147-227-180.sslip.io/health
+curl -I https://grafana.3-147-227-180.sslip.io/login     # 200: Grafana responde por HTTPS
+curl -o /dev/null -w '%{http_code}\n' https://3-147-227-180.sslip.io/metrics   # 404 desde afuera
+```
+
+En Grafana, la carpeta "Notificaciones" trae los dos dashboards. En Prometheus, los tres destinos
+(`api`, `servidor` y `prometheus`) deben estar en `up`:
+
+```bash
+docker compose -f docker-compose.prod.yml exec prometheus wget -qO- localhost:9090/api/v1/targets | grep -o '"health":"[a-z]*"'
 ```
 
 Cada rol admite dos llaves activas, para rotarlas sin cortar el servicio
@@ -73,6 +104,9 @@ Cada rol admite dos llaves activas, para rotarlas sin cortar el servicio
 - **`/health` responde en el servidor pero no por HTTPS**: revisar el security group (80 y 443),
   que el dominio resuelva a la IP (`getent hosts $DOMINIO`) y `logs caddy`. Let's Encrypt limita los
   intentos fallidos repetidos: conviene corregir antes de reintentar muchas veces.
+- **Grafana no abre por HTTPS**: el certificado de `grafana.<DOMINIO>` se pide aparte en el primer
+  despliegue; revisar `logs caddy`. Si Grafana se reinicia sin parar, revisar `logs grafana` y que
+  `GRAFANA_ADMIN_PASSWORD` esté en el `.env`.
 - **Notificaciones que no salen a la cola**: `AMQP_URL` mal escrita o broker caído. La API sigue
   respondiendo 201 y el planificador las publica cuando el broker vuelve (3 intentos).
 - **Volver atrás**: en el `.env`, poner el `API_IMAGE` de un commit anterior y
