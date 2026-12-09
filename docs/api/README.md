@@ -5,7 +5,7 @@ Para los equipos de **Inventario** y **Fabricación** (y cualquiera que integre 
 - Contrato: [`openapi.json`](openapi.json) (OpenAPI 3.1). Se genera del código y una prueba falla si
   queda desactualizado: `uv run python -m scripts.exportar_openapi`.
 - Documentación interactiva: `/docs` (Swagger UI) y `/redoc` en el servidor.
-- Versión actual del contrato: **0.9.0**.
+- Versión actual del contrato: **0.10.0**.
 
 Impórtelo en Swagger Editor, Postman o Insomnia, o genere un cliente con `openapi-generator`.
 
