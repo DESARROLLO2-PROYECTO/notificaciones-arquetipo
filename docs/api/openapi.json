@@ -806,6 +806,54 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ItemDestinatarioResponse": {
+        "properties": {
+          "activo": {
+            "description": "Indica si el destinatario puede recibir correos",
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "correo": {
+            "description": "Dirección de correo registrada",
+            "title": "Correo",
+            "type": "string"
+          },
+          "fechaRegistro": {
+            "description": "Fecha de registro en UTC",
+            "format": "date-time",
+            "title": "Fecharegistro",
+            "type": "string"
+          },
+          "id": {
+            "description": "Identificador del destinatario",
+            "title": "Id",
+            "type": "integer"
+          },
+          "nombre": {
+            "description": "Nombre del destinatario",
+            "title": "Nombre",
+            "type": "string"
+          },
+          "tipos": {
+            "description": "Códigos de los tipos de notificación suscritos",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tipos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "correo",
+          "nombre",
+          "tipos",
+          "activo",
+          "fechaRegistro"
+        ],
+        "title": "ItemDestinatarioResponse",
+        "type": "object"
+      },
       "ItemNotificacionResponse": {
         "properties": {
           "cantidadPedidos": {
@@ -943,6 +991,59 @@
           "leida"
         ],
         "title": "ItemNotificacionResponse",
+        "type": "object"
+      },
+      "ListadoDestinatariosResponse": {
+        "properties": {
+          "items": {
+            "description": "Destinatarios de la página",
+            "items": {
+              "$ref": "#/components/schemas/ItemDestinatarioResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mensaje": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mensaje cuando la consulta está vacía",
+            "title": "Mensaje"
+          },
+          "pagina": {
+            "description": "Número de página solicitada",
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "tamano": {
+            "description": "Tamaño de página solicitado",
+            "title": "Tamano",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Número de destinatarios que cumplen los filtros",
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPaginas": {
+            "description": "Número de páginas que cumplen los filtros",
+            "title": "Totalpaginas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pagina",
+          "tamano",
+          "totalPaginas",
+          "total"
+        ],
+        "title": "ListadoDestinatariosResponse",
         "type": "object"
       },
       "ListadoNotificacionesResponse": {
@@ -1953,6 +2054,109 @@
       }
     },
     "/notificaciones/destinatarios": {
+      "get": {
+        "description": "Lista los destinatarios del rol de la API Key, del más reciente al más antiguo. Administración puede ver todos. El filtro activo se aplica antes de paginar.",
+        "operationId": "listarDestinatarios",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tamano",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Tamano",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListadoDestinatariosResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "mensaje": "Acceso denegado"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Llave ausente, vacía, inválida o desactivada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacionResponse"
+                }
+              }
+            },
+            "description": "Solicitud inválida: verifique los parámetros enviados"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No fue posible consultar los destinatarios, intente de nuevo"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Consultar destinatarios registrados",
+        "tags": [
+          "notificaciones"
+        ]
+      },
       "post": {
         "description": "Registra un correo activo para los tipos dirigidos al equipo de la API Key. Administración puede registrar cualquier tipo del catálogo. Si el correo ya existe como activo, obtiene su identificador en la respuesta 409.",
         "operationId": "registrarDestinatario",

@@ -92,9 +92,27 @@ class DestinatarioCorreo:
     correo: str
 
 
+@dataclass(frozen=True)
+class DestinatarioListado:
+    id: int
+    nombre: str
+    correo: str
+    tipos: tuple[str, ...]
+    activo: bool
+    fecha_registro: datetime
+
+
 class DestinatarioRepository(Protocol):
     def crear(self, destinatario: NuevoDestinatario) -> int: ...
     def activos_por_tipo(self, tipo: str) -> list[DestinatarioCorreo]: ...
+    def listar(
+        self,
+        *,
+        equipo_id: int | None,
+        activo: bool | None,
+        limite: int,
+        desplazamiento: int,
+    ) -> tuple[list[DestinatarioListado], int]: ...
 
 
 @dataclass(frozen=True)

@@ -296,6 +296,24 @@ class DestinatarioIdResponse(BaseModel):
     mensaje: str
 
 
+class ItemDestinatarioResponse(_Base):
+    id: int = Field(description="Identificador del destinatario")
+    correo: str = Field(description="Dirección de correo registrada")
+    nombre: str = Field(description="Nombre del destinatario")
+    tipos: list[str] = Field(description="Códigos de los tipos de notificación suscritos")
+    activo: bool = Field(description="Indica si el destinatario puede recibir correos")
+    fecha_registro: datetime = Field(description="Fecha de registro en UTC")
+
+
+class ListadoDestinatariosResponse(_Base):
+    items: list[ItemDestinatarioResponse] = Field(description="Destinatarios de la página")
+    pagina: int = Field(description="Número de página solicitada")
+    tamano: int = Field(description="Tamaño de página solicitado")
+    total_paginas: int = Field(description="Número de páginas que cumplen los filtros")
+    total: int = Field(description="Número de destinatarios que cumplen los filtros")
+    mensaje: str | None = Field(default=None, description="Mensaje cuando la consulta está vacía")
+
+
 MENSAJE_URL_CALLBACK = "La URL del callback no es válida: debe ser una dirección https pública"
 MENSAJE_ERROR_CALLBACK = "No fue posible procesar el callback, intente de nuevo"
 

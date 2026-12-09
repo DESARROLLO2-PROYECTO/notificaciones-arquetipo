@@ -70,6 +70,7 @@ class Destinatario(Base):
     creado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        Index("ix_destinatarios_equipo_creado_at", "equipo_id", "creado_at"),
         Index(
             "uq_destinatarios_email_activo",
             func.lower(email),

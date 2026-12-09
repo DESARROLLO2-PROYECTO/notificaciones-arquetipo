@@ -148,6 +148,8 @@ def _error_inesperado(request: Request, e: Exception) -> JSONResponse:
     ruta_path = getattr(ruta, "path", None)
     if request.method == "POST" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
         mensaje = destinatarios.MENSAJE_ERROR_REGISTRO
+    elif request.method == "GET" and ruta_path == destinatarios.RUTA_DESTINATARIOS:
+        mensaje = destinatarios.MENSAJE_ERROR_CONSULTA
     elif ruta_path == callbacks.RUTA_CALLBACKS:
         mensaje = MENSAJE_ERROR_CALLBACK
     elif ruta_path == "/notificaciones":
